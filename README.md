@@ -1,7 +1,8 @@
 # 🎯 VirtualClicker
 
 > **Web-Based Presentation Controller with Adaptive Virtual Pointer & Multi-User Classroom Admin System**  
-> Mengubah smartphone biasa menjadi laser pointer dan remote slide tanpa install aplikasi native (.exe / .apk) & tanpa dongle USB fisik.
+> Mengubah smartphone biasa menjadi laser pointer dan remote slide tanpa install aplikasi native (.exe / .apk) & tanpa dongle USB fisik.  
+> **Creator:** © 21/10/2026 - Siddiq Wijaya
 
 ---
 
