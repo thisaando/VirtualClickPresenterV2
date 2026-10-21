@@ -65,6 +65,12 @@ const localIp = getLocalIpAddress();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Shortcut URL ramah untuk Smartphone
+app.get(['/remote', '/hp', '/controller'], (req, res) => {
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  res.redirect('/controller.html' + query);
+});
+
 // In-memory data store
 const rooms = new Map();
 const failedAttempts = new Map();
@@ -580,6 +586,18 @@ io.on('connection', (socket) => {
       }
     }
   });
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n⚠️  PORT ${PORT} SEDANG DIGUNAKAN!`);
+    console.error(`Ada proses Node.js lain yang sedang aktif di port ${PORT}.`);
+    console.error(`Untuk menghentikannya di PowerShell, Anda dapat menjalankan perintah:`);
+    console.error(`   Stop-Process -Id (Get-NetTCPConnection -LocalPort ${PORT}).OwningProcess -Force\n`);
+    process.exit(1);
+  } else {
+    console.error('[SERVER ERROR]', err);
+  }
 });
 
 server.listen(PORT, '0.0.0.0', () => {

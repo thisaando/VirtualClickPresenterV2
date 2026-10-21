@@ -284,8 +284,12 @@ function logoutUser(token) {
   return { success: true };
 }
 
-// Jalankan reset ke hanya admin TRICKSTER
-resetDatabaseToAdminOnly();
+function initDatabase() {
+  if (!fs.existsSync(USERS_FILE)) {
+    resetDatabaseToAdminOnly();
+  }
+}
+initDatabase();
 
 module.exports = {
   resetDatabaseToAdminOnly,

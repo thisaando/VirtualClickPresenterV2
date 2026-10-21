@@ -1,10 +1,10 @@
 {
   "trickster": {
     "username": "TRICKSTER",
-    "salt": "0948a19edf3a112e180232ccad95ee57",
-    "hash": "42205ef2b548bcad2c3d182b3c104b6391f324c32ea2f05f6ec31a0efda1bd7f0c2ff5cb70cd2a77f71439308811b28e3ac28f34ef8cc2f9e978623cef2d12d4",
+    "salt": "b86687fbf5a312b31b5cad96b6f0ca7b",
+    "hash": "2e1b1baea94e76cd7cc25748d2b97afe8ac642f8f03887e3c2bdfa433d351e971d77cab7d9adfb7eff896385af2b5404e13b9f5b86acb2f67d83015c43bdbcf3",
     "role": "admin",
     "classCode": null,
-    "createdAt": "2026-10-21T04:00:55.657Z"
+    "createdAt": "2026-10-21T04:33:39.587Z"
   }
 }
