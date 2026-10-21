@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>VirtualClicker - Smartphone Controller</title>
+  <link rel="stylesheet" href="/css/controller.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><circle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23ef4444%22/></svg>">
+</head>
+<body>
+
+  <div id="controller-app">
+
+    <!-- Top App Header -->
+    <header>
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <span class="brand-name">VirtualClicker</span>
+        <span class="room-badge" id="room-badge">----</span>
+      </div>
+      <div class="status-pill">
+        <span class="dot" id="socket-dot"></span>
+        <span id="socket-status">Menghubungkan...</span>
+      </div>
+    </header>
+
+    <!-- iOS / Permission Alert Banner -->
+    <div id="alert-banner">
+      <span id="alert-text">Sensor gerak memerlukan izin.</span>
+      <button id="btn-request-permission" style="margin-left:8px; padding:2px 8px; border-radius:4px; border:none; background:#000; color:#fff; font-size:11px; font-weight:700;">Izinkan</button>
+    </div>
+
+    <!-- Presentation Timer Assistant Section -->
+    <section id="timer-section">
+      <div class="timer-row">
+        <div>
+          <span style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; font-weight: 700;">Durasi UAS</span>
+          <div class="timer-digits" id="timer-display">10:00</div>
+        </div>
+        <div class="timer-controls">
+          <button class="btn-mini" data-time="300">5m</button>
+          <button class="btn-mini" data-time="600">10m</button>
+          <button class="btn-mini" data-time="900">15m</button>
+          <button class="btn-mini" id="btn-timer-toggle" style="background:#3b82f6; border-color:#3b82f6; font-weight:700;">▶ Mulai</button>
+          <button class="btn-mini" id="btn-timer-reset">↺</button>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="timer-progress"></div>
+      </div>
+    </section>
+
+    <!-- Mode Switch Tabs (Adaptive Dual-Mode) -->
+    <nav class="tabs-mode">
+      <button class="tab-btn active" id="tab-gyro" data-mode="gyro">
+        <span>🪄</span> Air Pointer (Gyro)
+      </button>
+      <button class="tab-btn" id="tab-trackpad" data-mode="trackpad">
+        <span>📱</span> Virtual Trackpad
+      </button>
+    </nav>
+
+    <!-- Main Interactive Control Area -->
+    <main id="viewport-controls">
+
+      <!-- Mode A: Air Pointer (Gyroscope) Panel -->
+      <section class="panel-mode active" id="panel-gyro">
+        <!-- Sensor Live Status Row -->
+        <div class="sensor-indicator-row">
+          <span class="sensor-badge" id="gyro-status-badge">🟡 Menunggu Sensor...</span>
+          <span class="sensor-coords" id="gyro-readout">R: 0° | P: 0°</span>
+        </div>
+
+        <button id="btn-enable-sensor-action" class="btn-enable-sensor" style="display:none;">
+          📱 Ketuk Di Sini Untuk Mengizinkan Sensor Gerak
+        </button>
+
+        <div id="http-sensor-notice" class="http-notice" style="display:none;">
+          ⚠️ Browser membatasi sensor gerak di HTTP.<br>
+          Gunakan <strong>Virtual Trackpad</strong> di samping, atau akses via HTTPS.
+        </div>
+
+        <div id="air-aim-button">
+          <div class="aim-icon">🎯</div>
+          <div class="aim-text" id="aim-text">Tahan Untuk Mengarahkan</div>
+          <div class="aim-hint" id="aim-hint">Arahkan ujung atas HP (kamera) ke layar proyektor</div>
+        </div>
+
+        <div class="gyro-toolbar">
+          <button class="btn-secondary" id="btn-recenter" title="Set titik tengah pointer">
+            <span>🎯</span> Recenter
+          </button>
+          <button class="btn-secondary" id="btn-toggle-laser-lock">
+            <span id="laser-lock-icon">🔓</span> <span id="laser-lock-text">Hold Mode</span>
+          </button>
+          <button class="btn-secondary" id="btn-toggle-sensitivity" style="flex: 0 0 70px;" title="Sensitivitas Pointer">
+            <span id="sens-label">⚡ 1.5x</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Mode B: Virtual Trackpad Panel -->
+      <section class="panel-mode" id="panel-trackpad">
+        <div id="trackpad-area">
+          <div class="trackpad-indicator" id="trackpad-indicator"></div>
+          <div class="trackpad-hint">
+            <strong>Area Sentuh Layar</strong><br>
+            Geser jempol untuk mengarahkan laser.<br>
+            Ketuk 1x untuk efek sorotan (Ping).
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Quick Actions Sub-Bar -->
+    <section id="action-sub-bar">
+      <button class="btn-action-pill" id="btn-action-blank">
+        <span>⬛</span> Layar Gelap
+      </button>
+      <button class="btn-action-pill" id="btn-action-spotlight">
+        <span>🔦</span> Spotlight
+      </button>
+      <button class="btn-action-pill" id="btn-action-ping">
+        <span>💥</span> Ping Highlight
+      </button>
+      <button class="btn-action-pill" id="btn-action-color">
+        <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#ef4444;" id="color-preview-dot"></span> Warna
+      </button>
+    </section>
+
+    <!-- Primary Slide Navigation Bar -->
+    <footer id="slide-nav-bar">
+      <button class="btn-nav btn-prev" id="btn-slide-prev">
+        <span>⬅</span> Prev
+      </button>
+      <button class="btn-nav btn-next" id="btn-slide-next">
+        <span>Next</span> <span>➡</span>
+      </button>
+    </footer>
+
+    <!-- Join Room Modal (Muncul jika tidak ada ?room= di URL) -->
+    <div id="modal-join" class="hidden">
+      <div class="join-card">
+        <h2>Gabung Presentasi</h2>
+        <p>Masukkan 4 karakter Kode Ruangan yang tertera di layar laptop proyektor:</p>
+        <input type="text" id="input-room" class="room-input" placeholder="ABCD" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters">
+        <button class="btn-submit-room" id="btn-submit-join">Koneksikan Sekarang</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VirtualClicker - Admin Control Panel</title>
+  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><text y=%2214%22 font-size=%2214%22>👑</text></svg>">
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <header class="admin-navbar">
+    <div class="brand-section">
+      <span class="crown-badge">👑</span>
+      <div>
+        <div class="brand-title">VirtualClicker Admin</div>
+        <div class="brand-subtitle">Dashboard Pengawasan Kelas & Kode Akses</div>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <div class="live-pill">
+        <span class="pulse-dot"></span>
+        <span id="socket-live-status">Live Monitor Aktif</span>
+      </div>
+
+      <a href="/" class="btn-nav-action" title="Buka Layar Presentasi Host">
+        <span>🖥️</span> Buka Presentasi
+      </a>
+
+      <div class="user-profile">
+        <span>👤</span> <strong id="admin-username-label">TRICKSTER</strong>
+        <button class="btn-logout" id="btn-logout">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-container">
+
+    <!-- Quick Stats Grid -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon" style="color: #38bdf8;">📁</div>
+        <div class="stat-info">
+          <h4>Folder Kelas</h4>
+          <div class="stat-value" id="stat-total-codes">0</div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="color: #10b981;">👥</div>
+        <div class="stat-info">
+          <h4>Siswa Terdaftar</h4>
+          <div class="stat-value" id="stat-total-students">0</div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="color: #f59e0b;">🟢</div>
+        <div class="stat-info">
+          <h4>Sedang Presentasi</h4>
+          <div class="stat-value" id="stat-online-students">0</div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="color: #a855f7;">🎫</div>
+        <div class="stat-info">
+          <h4>Total Kuota Siswa</h4>
+          <div class="stat-value" id="stat-total-quota">0</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Manajemen Kode Akses / Kuota Kelas -->
+    <section>
+      <div class="section-header">
+        <div class="section-title">
+          <span>📁</span> Folder Database & Kunci Akses Registrasi Siswa
+        </div>
+      </div>
+
+      <!-- Create Code Form -->
+      <div class="create-code-card">
+        <form id="form-create-code" class="create-form">
+          <div class="form-group">
+            <label for="input-class-name">Nama Kelas / Mata Kuliah</label>
+            <input type="text" id="input-class-name" class="form-input" placeholder="cth: Kelas 10 RPL A (32 Siswa)" required>
+          </div>
+
+          <div class="form-group">
+            <label for="input-code">Kode Akses Pendaftaran</label>
+            <input type="text" id="input-code" class="form-input" placeholder="cth: RPL-32" style="text-transform: uppercase; font-family: monospace;" required>
+          </div>
+
+          <div class="form-group">
+            <label for="input-quota">Kuota Siswa</label>
+            <input type="number" id="input-quota" class="form-input" value="32" min="1" max="500" required>
+          </div>
+
+          <button type="submit" class="btn-create" id="btn-submit-code">
+            <span>➕</span> Buat Kode Akses
+          </button>
+        </form>
+      </div>
+
+      <!-- Folders Grid -->
+      <div class="folders-grid" id="folders-container">
+        <!-- Rendered dynamically by admin.js -->
+      </div>
+    </section>
+
+    <!-- Section 2: Live Real-Time Student Activity Monitoring -->
+    <section>
+      <div class="section-header">
+        <div class="section-title">
+          <span>📡</span> Live Monitor Aktivitas Presentasi Siswa Real-Time
+        </div>
+        <span style="font-size: 0.8rem; color: #94a3b8;">Diperbarui otomatis saat siswa berganti slide / materi</span>
+      </div>
+
+      <div class="activity-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama Siswa</th>
+              <th>Kelas / Folder</th>
+              <th>Status Live</th>
+              <th>Materi Yang Sedang Dipresentasikan</th>
+              <th>Halaman / Slide</th>
+              <th>Remote HP</th>
+              <th>Kode Room</th>
+            </tr>
+          </thead>
+          <tbody id="student-activity-tbody">
+            <!-- Rendered dynamically by admin.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Detail Siswa per Folder Kelas -->
+  <div class="modal-overlay hidden" id="modal-folder-students">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-folder-title">Daftar Akun Siswa</div>
+        <button class="btn-close-modal" id="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-students-list">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>
