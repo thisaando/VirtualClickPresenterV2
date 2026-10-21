@@ -18,9 +18,12 @@
         <span class="brand-name">VirtualClicker</span>
         <span class="room-badge" id="room-badge">----</span>
       </div>
-      <div class="status-pill">
-        <span class="dot" id="socket-dot"></span>
-        <span id="socket-status">Menghubungkan...</span>
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <a href="/" class="btn-switch-to-host" title="Beralih ke Layar Laptop / Host">🖥️ Host</a>
+        <div class="status-pill">
+          <span class="dot" id="socket-dot"></span>
+          <span id="socket-status">Menghubungkan...</span>
+        </div>
       </div>
     </header>
 
@@ -146,6 +149,7 @@
         <p>Masukkan 4 karakter Kode Ruangan yang tertera di layar laptop proyektor:</p>
         <input type="text" id="input-room" class="room-input" placeholder="ABCD" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters">
         <button class="btn-submit-room" id="btn-submit-join">Koneksikan Sekarang</button>
+        <a href="/" style="display:block; text-align:center; color:#94a3b8; font-size:0.82rem; margin-top:1rem; text-decoration:none;">⬅ Kembali ke Layar Laptop / Menu Awal</a>
       </div>
     </div>
 

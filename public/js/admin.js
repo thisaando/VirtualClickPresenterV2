@@ -24,6 +24,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalStudentsList = document.getElementById('modal-students-list');
   const btnCloseModal = document.getElementById('btn-close-modal');
 
+  // Database Elements
+  const dbStatusPill = document.getElementById('db-status-pill');
+  const dbDot = document.getElementById('db-dot');
+  const dbStatusText = document.getElementById('db-status-text');
+  const modalDbInfo = document.getElementById('modal-db-info');
+  const btnCloseDbModal = document.getElementById('btn-close-db-modal');
+  const dbInfoDetails = document.getElementById('db-info-details');
+  const dbLogsTbody = document.getElementById('db-logs-tbody');
+  const btnRefreshLogs = document.getElementById('btn-refresh-logs');
+
   let accessCodesData = [];
   let studentsData = [];
   let liveActivityMap = new Map();
@@ -50,8 +60,10 @@ document.addEventListener('DOMContentLoaded', () => {
       adminUsernameLabel.textContent = data.user.username;
       
       // Load Data
+      await loadDbStatus();
       await loadCodesAndFolders();
       await loadStudentsActivity();
+      await loadActivityLogs();
       initAdminSocket();
     } catch (err) {
       console.error('Auth error:', err);
@@ -326,6 +338,156 @@ document.addEventListener('DOMContentLoaded', () => {
         renderStudentActivityTable();
         updateStats();
       }
+    });
+  }
+
+  // ==========================================
+  // DATABASE STATUS & ONLINE CLOUD INTEGRATION
+  // ==========================================
+  let currentDbInfo = null;
+
+  async function loadDbStatus() {
+    try {
+      const res = await fetch('/api/admin/db-status', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        currentDbInfo = data.data;
+        renderDbStatus();
+      }
+    } catch (err) {
+      console.warn('Error loading DB status:', err);
+    }
+  }
+
+  function renderDbStatus() {
+    if (!currentDbInfo) return;
+    if (currentDbInfo.isOnline) {
+      dbDot.style.background = '#10b981';
+      dbDot.style.boxShadow = '0 0 8px #10b981';
+      dbStatusText.textContent = '🟢 MongoDB Atlas Online';
+      dbStatusPill.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    } else {
+      dbDot.style.background = '#eab308';
+      dbDot.style.boxShadow = 'none';
+      dbStatusText.textContent = '🟡 Mode File Lokal (JSON)';
+      dbStatusPill.style.borderColor = 'rgba(234, 179, 8, 0.3)';
+    }
+  }
+
+  if (dbStatusPill) {
+    dbStatusPill.addEventListener('click', () => {
+      if (!currentDbInfo) return;
+      let html = '';
+      if (currentDbInfo.isOnline) {
+        html = `
+          <div style="display:flex; align-items:center; gap:0.5rem; color:#10b981; font-weight:700; margin-bottom:0.5rem;">
+            <span style="font-size:1.2rem;">🟢</span> Terhubung ke MongoDB Atlas Cloud
+          </div>
+          <p>Database saat ini online dan seluruh akun siswa, folder kelas, serta log aktivitas tersimpan otomatis di cloud cluster MongoDB Anda.</p>
+        `;
+      } else {
+        html = `
+          <div style="display:flex; align-items:center; gap:0.5rem; color:#f59e0b; font-weight:700; margin-bottom:0.5rem;">
+            <span style="font-size:1.2rem;">🟡</span> Mode File Lokal (JSON) Aktif
+          </div>
+          <p>Data akun disimpan di berkas lokal (<code>users.json</code> & <code>access_codes.json</code>).</p>
+          <p style="margin-top:0.35rem; color:#94a3b8;">Untuk mempublikasikan ke internet dengan database online gratis selamanya, ikuti panduan MongoDB Atlas di bawah ini.</p>
+        `;
+      }
+      dbInfoDetails.innerHTML = html;
+      modalDbInfo.classList.remove('hidden');
+    });
+  }
+
+  if (btnCloseDbModal) {
+    btnCloseDbModal.addEventListener('click', () => {
+      modalDbInfo.classList.add('hidden');
+    });
+  }
+
+  // ==========================================
+  // AUDIT HISTORY ACTIVITY LOGS (DATABASE)
+  // ==========================================
+  async function loadActivityLogs() {
+    try {
+      const res = await fetch('/api/admin/activity-logs?limit=50', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        renderActivityLogs(data.data || []);
+      }
+    } catch (err) {
+      console.warn('Error loading logs:', err);
+    }
+  }
+
+  function renderActivityLogs(logs) {
+    if (!dbLogsTbody) return;
+    dbLogsTbody.innerHTML = '';
+
+    if (logs.length === 0) {
+      dbLogsTbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">
+            Belum ada log riwayat presentasi yang tercatat di database.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    logs.forEach(log => {
+      const tr = document.createElement('tr');
+      const d = new Date(log.timestamp);
+      const timeStr = d.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+
+      let eventBadge = '';
+      if (log.event === 'room_created') {
+        eventBadge = '<span style="color:#38bdf8; font-weight:700; background:rgba(56,189,248,0.12); padding:2px 8px; border-radius:4px;">⚡ Mulai Sesi</span>';
+      } else if (log.event === 'controller_connected') {
+        eventBadge = '<span style="color:#10b981; font-weight:700; background:rgba(16,185,129,0.12); padding:2px 8px; border-radius:4px;">📱 HP Terkoneksi</span>';
+      } else if (log.event === 'room_closed') {
+        eventBadge = '<span style="color:#94a3b8; font-weight:700; background:rgba(148,163,184,0.12); padding:2px 8px; border-radius:4px;">⏹ Sesi Selesai</span>';
+      } else if (log.event === 'register') {
+        eventBadge = '<span style="color:#a855f7; font-weight:700; background:rgba(168,85,247,0.12); padding:2px 8px; border-radius:4px;">👤 Registrasi</span>';
+      } else if (log.event === 'login') {
+        eventBadge = '<span style="color:#06b6d4; font-weight:700; background:rgba(6,182,212,0.12); padding:2px 8px; border-radius:4px;">🔑 Login</span>';
+      } else {
+        eventBadge = `<span style="color:#cbd5e1;">${escapeHtml(log.event)}</span>`;
+      }
+
+      const matInfo = log.materialTitle 
+        ? `${escapeHtml(log.materialTitle)} (Slide ${log.currentSlide}/${log.totalSlides})`
+        : '-';
+
+      tr.innerHTML = `
+        <td style="font-size:0.8rem; color:#94a3b8; white-space:nowrap;">${timeStr}</td>
+        <td><strong>${escapeHtml(log.username)}</strong></td>
+        <td><span style="font-size:0.8rem; color:#94a3b8;">${escapeHtml(log.classCode || '-')}</span></td>
+        <td>${eventBadge}</td>
+        <td><strong style="font-family:monospace; color:#38bdf8;">${escapeHtml(log.roomCode || '-')}</strong></td>
+        <td style="font-size:0.82rem; color:#cbd5e1;">${matInfo}</td>
+        <td style="font-size:0.82rem; color:#94a3b8;">${escapeHtml(log.details || '-')}</td>
+      `;
+      dbLogsTbody.appendChild(tr);
+    });
+  }
+
+  if (btnRefreshLogs) {
+    btnRefreshLogs.addEventListener('click', async () => {
+      btnRefreshLogs.textContent = '⏳ Menyegarkan...';
+      await loadActivityLogs();
+      await loadDbStatus();
+      btnRefreshLogs.textContent = '🔄 Segarkan Log';
     });
   }
 

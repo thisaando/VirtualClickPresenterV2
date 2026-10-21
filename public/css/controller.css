@@ -88,6 +88,25 @@ header {
   letter-spacing: 0.05em;
 }
 
+.btn-switch-to-host {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.2s;
+}
+.btn-switch-to-host:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
 .status-pill {
   display: flex;
   align-items: center;

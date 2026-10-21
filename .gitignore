@@ -13,3 +13,6 @@ desktop.ini
 
 # Environment variables
 .env
+
+# Local Database & Activity Logs
+activity_logs.json

@@ -9,31 +9,63 @@
 </head>
 <body>
 
-  <!-- Smart Mobile Detection Banner -->
-  <div id="mobile-detect-banner" style="display:none; position:fixed; top:0; left:0; right:0; z-index:999999; background:linear-gradient(135deg, #1e1b4b, #312e81); color:#fff; padding:1.25rem 1rem; border-bottom:3px solid #6366f1; text-align:center; box-shadow:0 12px 30px rgba(0,0,0,0.6);">
-    <div style="font-size:1.15rem; font-weight:800; margin-bottom:0.35rem; display:flex; align-items:center; justify-content:center; gap:0.5rem;">
-      <span>📱</span> Terdeteksi Membuka dari Handphone!
-    </div>
-    <div style="font-size:0.88rem; color:#cbd5e1; max-width:500px; margin:0 auto 1rem; line-height:1.4;">
-      Halaman ini adalah layar proyektor untuk <strong>Laptop</strong>. Untuk mengendalikan slide dan menggunakan laser pointer, beralihlah ke tampilan <strong>Remote HP</strong>.
-    </div>
-    <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
-      <a href="/controller.html" style="background:#3b82f6; color:#fff; text-decoration:none; padding:0.75rem 1.4rem; border-radius:10px; font-weight:700; font-size:0.95rem; box-shadow:0 4px 15px rgba(59,130,246,0.4); display:inline-flex; align-items:center; gap:0.5rem;">
-        <span>🎮</span> Buka Remote Controller HP
-      </a>
-      <button onclick="document.getElementById('mobile-detect-banner').style.display='none'" style="background:rgba(255,255,255,0.12); color:#94a3b8; border:1px solid rgba(255,255,255,0.2); padding:0.75rem 1rem; border-radius:10px; font-size:0.85rem; cursor:pointer;">
-        Tetap di Layar Laptop
-      </button>
+  <!-- Role Selection Landing Modal (1 Alamat Website untuk Semua Perangkat) -->
+  <div id="modal-role-picker" class="role-picker-modal">
+    <div class="role-picker-card">
+      <div class="role-picker-header">
+        <div class="role-logo">
+          <div class="logo-dot"></div>
+          <span>VirtualClicker</span>
+        </div>
+        <h2>Pilih Mode Penggunaan</h2>
+        <p class="role-subtitle">
+          Satu alamat website untuk semua perangkat. Silakan pilih cara Anda menggunakan aplikasi saat ini:
+        </p>
+      </div>
+
+      <div class="role-grid">
+        <!-- Opsi 1: Host Laptop -->
+        <div class="role-card" id="card-pick-host">
+          <div class="role-device-badge">💻 Laptop / Komputer</div>
+          <div class="role-icon-box">🖥️</div>
+          <h3>Layar Utama (Laptop Host)</h3>
+          <p class="role-desc">
+            Buka tampilan presentasi untuk ditampilkan ke audiens/proyektor, kelola slide, dan tampilkan QR Code koneksi.
+          </p>
+          <ul class="role-features">
+            <li>✓ Layar Proyektor & Materi Presentasi</li>
+            <li>✓ Render PDF & Google Slides</li>
+            <li>✓ Tampilkan QR Code & Ruangan Sesi</li>
+          </ul>
+          <button class="btn-role-action btn-host" id="btn-select-host">
+            Masuk Sebagai Laptop Host ➡
+          </button>
+        </div>
+
+        <!-- Opsi 2: Controller Smartphone -->
+        <div class="role-card" id="card-pick-controller">
+          <div class="role-device-badge mobile-badge" id="mobile-rec-badge">📱 Smartphone / Tablet</div>
+          <div class="role-icon-box">🎮</div>
+          <h3>Remote HP (Handphone User)</h3>
+          <p class="role-desc">
+            Gunakan smartphone sebagai remote laser pointer dan kendalikan slide dari genggaman Anda tanpa install aplikasi.
+          </p>
+          <ul class="role-features">
+            <li>✓ Air Pointer (Sensor Gyroscope Udara)</li>
+            <li>✓ Virtual Trackpad Presisi Tinggi</li>
+            <li>✓ Haptic Feedback & Countdown Timer UAS</li>
+          </ul>
+          <button class="btn-role-action btn-controller" id="btn-select-controller">
+            Masuk Sebagai Remote HP ➡
+          </button>
+        </div>
+      </div>
+
+      <div class="role-picker-footer">
+        <small>💡 Anda dapat beralih antara tampilan Laptop dan Remote HP kapan saja melalui tombol navigasi di pojok atas.</small>
+      </div>
     </div>
   </div>
-  <script>
-    if (/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768) {
-      document.addEventListener('DOMContentLoaded', function() {
-        var banner = document.getElementById('mobile-detect-banner');
-        if (banner) banner.style.display = 'block';
-      });
-    }
-  </script>
 
   <!-- Top Status Bar -->
   <header id="top-bar">
@@ -48,9 +80,14 @@
         <button class="btn-logout" id="btn-logout" title="Keluar dari akun">Keluar</button>
       </div>
     </div>
-    <div class="connection-pill" id="connection-pill">
-      <span class="status-dot" id="status-dot"></span>
-      <span id="status-text">Menunggu HP terhubung...</span>
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <!-- Quick Role Switcher -->
+      <a href="/controller.html" class="btn-nav-switch" title="Buka Remote Controller di HP">📱 Buka Remote HP</a>
+      <button id="btn-open-role-picker" class="btn-nav-switch" title="Ganti Pilihan Peran">🔄 Ganti Mode</button>
+      <div class="connection-pill" id="connection-pill">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Menunggu HP terhubung...</span>
+      </div>
     </div>
   </header>
 
@@ -288,7 +325,7 @@
   </main>
 
   <!-- Authentication Modal (Login & Register) -->
-  <div id="modal-auth">
+  <div id="modal-auth" class="hidden">
     <div class="auth-card">
       <div class="auth-header">
         <div class="auth-logo">

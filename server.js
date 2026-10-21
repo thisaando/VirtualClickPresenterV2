@@ -65,10 +65,15 @@ const localIp = getLocalIpAddress();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Shortcut URL ramah untuk Smartphone
+// Shortcut URL ramah untuk Smartphone & Host
 app.get(['/remote', '/hp', '/controller'], (req, res) => {
   const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   res.redirect('/controller.html' + query);
+});
+
+app.get('/host', (req, res) => {
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  res.redirect('/?role=host' + (query ? '&' + query.slice(1) : ''));
 });
 
 // In-memory data store
@@ -137,16 +142,16 @@ function broadcastActivityToAdmin() {
 // ==========================================
 
 // 1. Registrasi Akun Siswa (Wajib memasukkan kode akses dari Admin!)
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   const { username, password, accessCode } = req.body;
-  const result = auth.registerStudent(username, password, accessCode);
+  const result = await auth.registerStudent(username, password, accessCode);
   res.json(result);
 });
 
 // 2. Login Akun (Admin & Siswa)
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body;
-  const result = auth.loginUser(username, password);
+  const result = await auth.loginUser(username, password);
   res.json(result);
 });
 
@@ -192,28 +197,28 @@ function requireAdmin(req, res, next) {
 }
 
 // 1. Ambil Semua Folder / Kode Akses Kelas
-app.get('/api/admin/codes', requireAdmin, (req, res) => {
-  const list = auth.getAccessCodesList();
+app.get('/api/admin/codes', requireAdmin, async (req, res) => {
+  const list = await auth.getAccessCodesList();
   res.json({ success: true, data: list });
 });
 
 // 2. Buat Kode Akses Baru dengan Kuota (cth: 32 Siswa)
-app.post('/api/admin/codes', requireAdmin, (req, res) => {
+app.post('/api/admin/codes', requireAdmin, async (req, res) => {
   const { code, name, quota } = req.body;
-  const result = auth.createAccessCode(code, name, quota);
+  const result = await auth.createAccessCode(code, name, quota);
   res.json(result);
 });
 
 // 3. Hapus Kode Akses
-app.delete('/api/admin/codes/:code', requireAdmin, (req, res) => {
-  const result = auth.deleteAccessCode(req.params.code);
+app.delete('/api/admin/codes/:code', requireAdmin, async (req, res) => {
+  const result = await auth.deleteAccessCode(req.params.code);
   res.json(result);
 });
 
 // 4. Pantau Seluruh Akun Siswa & Status Live Presentasi
-app.get('/api/admin/students', requireAdmin, (req, res) => {
-  const users = auth.loadUsers();
-  const codes = auth.loadAccessCodes();
+app.get('/api/admin/students', requireAdmin, async (req, res) => {
+  const users = await auth.loadUsers();
+  const codes = await auth.loadAccessCodes();
 
   const studentsList = [];
   for (const key in users) {
@@ -248,6 +253,18 @@ app.get('/api/admin/students', requireAdmin, (req, res) => {
 app.get('/api/admin/live-activity', requireAdmin, (req, res) => {
   const list = Array.from(activePresentations.values());
   res.json({ success: true, data: list });
+});
+
+// 6. Status Database Online (MongoDB Atlas / File Lokal)
+app.get('/api/admin/db-status', requireAdmin, (req, res) => {
+  res.json({ success: true, data: auth.getDbStatus() });
+});
+
+// 7. Riwayat Log Aktivitas Presentasi di Database
+app.get('/api/admin/activity-logs', requireAdmin, async (req, res) => {
+  const limit = parseInt(req.query.limit, 10) || 50;
+  const logs = await auth.getActivityLogs(limit);
+  res.json({ success: true, data: logs });
 });
 
 // ==========================================
@@ -370,6 +387,19 @@ io.on('connection', (socket) => {
     });
     broadcastActivityToAdmin();
 
+    // Catat riwayat ke Database
+    auth.recordActivityLog({
+      username: session.username,
+      classCode: session.classCode || 'Umum',
+      roomCode: roomCode,
+      event: 'room_created',
+      mode: 'default',
+      materialTitle: 'Slide Bawaan VirtualClicker',
+      currentSlide: 1,
+      totalSlides: 7,
+      details: `Host membuat sesi presentasi di ruangan ${roomCode}`
+    }).catch(() => {});
+
     console.log(`[ROOM CREATED] Room ${roomCode} by ${session.username} (Host ${socket.id})`);
     if (typeof callback === 'function') {
       callback({
@@ -445,6 +475,13 @@ io.on('connection', (socket) => {
         act.lastUpdated = Date.now();
         broadcastActivityToAdmin();
       }
+      auth.recordActivityLog({
+        username: roomData.ownerUsername,
+        classCode: roomData.classCode || 'Umum',
+        roomCode: normalizedRoom,
+        event: 'controller_connected',
+        details: `Smartphone remote berhasil terhubung dan mengunci sesi ruangan ${normalizedRoom}`
+      }).catch(() => {});
     }
 
     socket.to(normalizedRoom).emit('controller_connected', {
@@ -569,6 +606,13 @@ io.on('connection', (socket) => {
             act.lastUpdated = Date.now();
             broadcastActivityToAdmin();
           }
+          auth.recordActivityLog({
+            username: roomData.ownerUsername,
+            classCode: roomData.classCode || 'Umum',
+            roomCode: currentRoom,
+            event: 'room_closed',
+            details: `Host menyelesaikan sesi presentasi`
+          }).catch(() => {});
         }
         rooms.delete(currentRoom);
       } else if (userRole === 'controller') {
@@ -600,11 +644,19 @@ server.on('error', (err) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`=======================================================`);
-  console.log(`🚀 VirtualClicker Server Running!`);
-  console.log(`👑 Admin Dashboard: http://localhost:${PORT}/admin.html`);
-  console.log(`🖥️  Host (Laptop)  : http://localhost:${PORT}`);
-  console.log(`📱 Controller (HP) : http://${localIp}:${PORT}/controller.html`);
-  console.log(`=======================================================`);
-});
+async function startServer() {
+  await auth.initDatabase();
+  server.listen(PORT, '0.0.0.0', () => {
+    const dbStatus = auth.getDbStatus();
+    console.log(`=======================================================`);
+    console.log(`🚀 VirtualClicker Server Running!`);
+    console.log(`💾 Database Mode   : ${dbStatus.label}`);
+    console.log(`🌐 1 Link Utama    : http://localhost:${PORT}`);
+    console.log(`🖥️  Host (Laptop)  : http://localhost:${PORT}/?role=host`);
+    console.log(`📱 Controller (HP) : http://${localIp}:${PORT}/controller.html`);
+    console.log(`👑 Admin Dashboard : http://localhost:${PORT}/admin.html`);
+    console.log(`=======================================================`);
+  });
+}
+
+startServer();

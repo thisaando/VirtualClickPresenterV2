@@ -52,17 +52,42 @@
    node server.js
    ```
 
-4. **Akses Aplikasi:**
-   - Buka browser laptop: `http://localhost:3000`
-   - Terminal akan otomatis menampilkan alamat IP Wi-Fi lokal untuk diakses dari smartphone yang berada di satu jaringan Wi-Fi yang sama:
+4. **Akses Aplikasi Melalui 1 Alamat Link Saja:**
+   - Cukup buka 1 link website utama (misal: `http://localhost:3000` atau domain online Anda).
+   - Pengunjung akan langsung disambut layar pemilihan mode:
+     - 💻 **Host (Laptop User):** Masuk ke tampilan desktop proyektor / slide presentasi.
+     - 📱 **Handphone User:** Masuk ke tampilan controller remote dan virtual laser pointer.
+   - Terminal server:
      ```
      =======================================================
      🚀 VirtualClicker Server Running!
-     🖥️  Host (Laptop) : http://localhost:3000
-     📱 Controller (HP): http://192.168.x.x:3000/controller.html
-     👑 Panel Admin   : http://localhost:3000/admin.html
+     💾 Database Mode   : Database File Lokal (JSON) / MongoDB Atlas Cloud
+     🌐 1 Link Utama    : http://localhost:3000
+     🖥️  Host (Laptop)  : http://localhost:3000/?role=host
+     📱 Controller (HP) : http://192.168.x.x:3000/controller.html
+     👑 Admin Dashboard : http://localhost:3000/admin.html
      =======================================================
      ```
+
+---
+
+## 💾 Integrasi Database Online Gratis (MongoDB Atlas M0)
+
+Aplikasi VirtualClicker dilengkapi arsitektur **Hybrid Cloud Database**:
+- **Offline / Default:** Menggunakan database file lokal (`users.json`, `access_codes.json`, `activity_logs.json`) tanpa perlu koneksi internet.
+- **Online Cloud (Gratis Selamanya):** Terhubung ke **MongoDB Atlas (M0 Free Tier, 512MB)** tanpa perlu kartu kredit. Seluruh akun siswa, folder kelas, dan audit log presentasi tersimpan aman di cloud.
+
+### Cara Menghubungkan ke MongoDB Atlas Gratis:
+1. Buka [cloud.mongodb.com](https://cloud.mongodb.com) dan buat akun gratis.
+2. Buat database cluster baru dengan memilih opsi **M0 Sandbox (Free)**.
+3. Di tab **Security -> Database Access**, buat username & password database.
+4. Di tab **Security -> Network Access**, klik **Add IP Address** -> pilih **Allow Access from Anywhere (0.0.0.0/0)**.
+5. Klik **Connect** -> pilih **Drivers** -> Salin connection string yang diberikan.
+6. Buat/buka file `.env` di folder proyek dan tempel connection string:
+   ```env
+   MONGODB_URI=mongodb+srv://admin:PASSWORD_ANDA@cluster0.xxx.mongodb.net/virtualclicker?retryWrites=true&w=majority
+   ```
+7. Jalankan server kembali (`npm start`). VirtualClicker akan otomatis mendeteksi MongoDB Atlas dan memigrasikan akun serta folder kelas Anda ke cloud!
 
 ---
 

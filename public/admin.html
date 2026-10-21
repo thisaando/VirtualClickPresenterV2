@@ -20,6 +20,12 @@
     </div>
 
     <div class="nav-actions">
+      <!-- Database Online Status Badge -->
+      <div class="db-pill" id="db-status-pill" title="Klik untuk melihat status & panduan database online" style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.35rem 0.75rem; border-radius:999px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); font-size:0.8rem; font-weight:700; cursor:pointer;">
+        <span class="db-dot" id="db-dot" style="width:8px; height:8px; border-radius:50%; background:#eab308;"></span>
+        <span id="db-status-text">Memeriksa Database...</span>
+      </div>
+
       <div class="live-pill">
         <span class="pulse-dot"></span>
         <span id="socket-live-status">Live Monitor Aktif</span>
@@ -140,6 +146,38 @@
       </div>
     </section>
 
+    <!-- Section 3: Riwayat Log Aktivitas Database (MongoDB / Local) -->
+    <section style="margin-top: 2rem;">
+      <div class="section-header">
+        <div class="section-title">
+          <span>📜</span> Riwayat Aktivitas & Presentasi Tersimpan (Audit History Log)
+        </div>
+        <div style="display:flex; align-items:center; gap:0.75rem;">
+          <span style="font-size: 0.8rem; color: #94a3b8;">Data aktivitas tersimpan permanen di database online</span>
+          <button class="btn-refresh-logs" id="btn-refresh-logs" style="background:rgba(255,255,255,0.08); color:#cbd5e1; border:1px solid rgba(255,255,255,0.15); border-radius:6px; padding:0.35rem 0.75rem; font-size:0.78rem; font-weight:600; cursor:pointer;">🔄 Segarkan Log</button>
+        </div>
+      </div>
+
+      <div class="activity-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Pengguna</th>
+              <th>Kelas</th>
+              <th>Aktivitas</th>
+              <th>Ruangan</th>
+              <th>Materi & Slide</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="db-logs-tbody">
+            <!-- Rendered dynamically by admin.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
   </main>
 
   <!-- Modal: Detail Siswa per Folder Kelas -->
@@ -153,6 +191,34 @@
         <div id="modal-students-list">
           <!-- Rendered dynamically -->
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Info & Panduan Database Online MongoDB Atlas -->
+  <div class="modal-overlay hidden" id="modal-db-info">
+    <div class="modal-content" style="max-width: 620px;">
+      <div class="modal-header">
+        <div class="modal-title">💾 Status & Panduan Database Online</div>
+        <button class="btn-close-modal" id="btn-close-db-modal">&times;</button>
+      </div>
+      <div class="modal-body" style="line-height: 1.6; font-size: 0.88rem; color: #cbd5e1;">
+        <div id="db-info-details" style="background: rgba(15, 23, 42, 0.6); padding: 1rem; border-radius: 10px; margin-bottom: 1.25rem; border: 1px solid rgba(255,255,255,0.1);">
+          <!-- Info database terhubung / lokal -->
+        </div>
+
+        <h4 style="color: #fff; margin-bottom: 0.5rem; font-size: 0.95rem;">💡 Cara Menghubungkan ke MongoDB Atlas Cloud Gratis (512MB):</h4>
+        <ol style="padding-left: 1.25rem; margin-bottom: 1rem; display:flex; flex-direction:column; gap:0.4rem;">
+          <li>Buka situs <a href="https://cloud.mongodb.com" target="_blank" style="color: #38bdf8; text-decoration: underline;">MongoDB Atlas (cloud.mongodb.com)</a> dan daftar akun gratis.</li>
+          <li>Buat database cluster gratis (pilih tier <strong>M0 Free Sandbox</strong>, gratis selamanya tanpa kartu kredit).</li>
+          <li>Di menu <strong>Security -> Database Access</strong>, buat user & password database.</li>
+          <li>Di menu <strong>Security -> Network Access</strong>, klik <strong>Add IP Address</strong> -> pilih <strong>Allow Access from Anywhere (0.0.0.0/0)</strong>.</li>
+          <li>Klik tombol <strong>Connect</strong> di cluster Anda -> pilih <strong>Drivers</strong> -> Salin connection string yang diberikan.</li>
+          <li>Buka file <code>.env</code> di folder proyek ini, lalu tempel:
+            <pre style="background: #020617; padding: 0.6rem; border-radius: 6px; margin-top: 0.35rem; color: #10b981; font-family: monospace; font-size: 0.78rem; overflow-x: auto;">MONGODB_URI=mongodb+srv://admin:PASSWORD@cluster0.xxx.mongodb.net/virtualclicker?retryWrites=true&w=majority</pre>
+          </li>
+          <li>Jalankan kembali server (<code>npm start</code>). Seluruh akun siswa, folder kelas, dan log aktivitas akan tersimpan aman di cloud!</li>
+        </ol>
       </div>
     </div>
   </div>

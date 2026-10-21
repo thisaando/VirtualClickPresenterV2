@@ -51,6 +51,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnDefaultSlides = document.getElementById('btn-default-slides');
   const btnZen = document.getElementById('btn-zen');
 
+  // Role Picker DOM Elements
+  const modalRolePicker = document.getElementById('modal-role-picker');
+  const cardPickHost = document.getElementById('card-pick-host');
+  const cardPickController = document.getElementById('card-pick-controller');
+  const btnSelectHost = document.getElementById('btn-select-host');
+  const btnSelectController = document.getElementById('btn-select-controller');
+  const btnOpenRolePicker = document.getElementById('btn-open-role-picker');
+  const mobileRecBadge = document.getElementById('mobile-rec-badge');
+
   // Canvas
   const canvas = document.getElementById('laser-canvas');
   const ctx = canvas.getContext('2d');
@@ -798,6 +807,71 @@ document.addEventListener('DOMContentLoaded', () => {
 
   requestAnimationFrame(render);
 
-  // Jalankan cek autentikasi awal
-  checkAuth();
+  // ==========================================
+  // SINGLE-URL ROLE PICKER & ROUTER ENGINE
+  // ==========================================
+  const urlParams = new URLSearchParams(window.location.search);
+  const roomParam = urlParams.get('room');
+  const tokenParam = urlParams.get('token');
+  const roleParam = urlParams.get('role');
+
+  // 1. Jika URL berasal dari Scan QR atau parameter controller, langsung ke Remote HP!
+  if (roomParam || tokenParam || roleParam === 'controller') {
+    window.location.href = '/controller.html' + window.location.search;
+    return;
+  }
+
+  // 2. Deteksi perangkat smartphone untuk merekomendasikan opsi HP
+  const isMobileDevice = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
+  if (isMobileDevice) {
+    if (cardPickController) cardPickController.classList.add('highlight');
+    if (mobileRecBadge) {
+      mobileRecBadge.classList.add('rec');
+      mobileRecBadge.textContent = '⭐ Rekomendasi Untuk HP Ini';
+    }
+  }
+
+  function chooseRole(role) {
+    if (role === 'host') {
+      if (modalRolePicker) modalRolePicker.classList.add('hidden');
+      checkAuth();
+    } else if (role === 'controller') {
+      window.location.href = '/controller.html';
+    }
+  }
+
+  if (btnSelectHost) {
+    btnSelectHost.addEventListener('click', (e) => {
+      e.stopPropagation();
+      chooseRole('host');
+    });
+  }
+  if (cardPickHost) {
+    cardPickHost.addEventListener('click', () => chooseRole('host'));
+  }
+
+  if (btnSelectController) {
+    btnSelectController.addEventListener('click', (e) => {
+      e.stopPropagation();
+      chooseRole('controller');
+    });
+  }
+  if (cardPickController) {
+    cardPickController.addEventListener('click', () => chooseRole('controller'));
+  }
+
+  if (btnOpenRolePicker) {
+    btnOpenRolePicker.addEventListener('click', () => {
+      if (modalRolePicker) modalRolePicker.classList.remove('hidden');
+    });
+  }
+
+  // 3. Routing Awal
+  if (roleParam === 'host') {
+    if (modalRolePicker) modalRolePicker.classList.add('hidden');
+    checkAuth();
+  } else {
+    // Tampilkan modal pemilihan peran awal
+    if (modalRolePicker) modalRolePicker.classList.remove('hidden');
+  }
 });
