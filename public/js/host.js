@@ -99,8 +99,8 @@ document.addEventListener('DOMContentLoaded', () => {
     currX: 0.5,
     currY: 0.5,
     active: false,
-    color: '#ef4444',
-    glowColor: 'rgba(239, 68, 68, 0.7)',
+    color: '#00f0ff',
+    glowColor: 'rgba(0, 240, 255, 0.85)',
     mode: 'laser', // 'laser' or 'spotlight'
     trails: [],
     ripples: []

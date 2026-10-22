@@ -75,10 +75,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Colors
   const colors = [
-    { name: 'Red', hex: '#ef4444', glow: 'rgba(239, 68, 68, 0.7)' },
-    { name: 'Green', hex: '#10b981', glow: 'rgba(16, 185, 129, 0.7)' },
-    { name: 'Cyan', hex: '#06b6d4', glow: 'rgba(6, 182, 212, 0.7)' },
-    { name: 'Gold', hex: '#f59e0b', glow: 'rgba(245, 158, 11, 0.7)' }
+    { name: 'Neon Blue', hex: '#00f0ff', glow: 'rgba(0, 240, 255, 0.85)' },
+    { name: 'Red Laser', hex: '#ef4444', glow: 'rgba(239, 68, 68, 0.85)' },
+    { name: 'Green Neon', hex: '#10b981', glow: 'rgba(16, 185, 129, 0.85)' },
+    { name: 'Gold Neon', hex: '#f59e0b', glow: 'rgba(245, 158, 11, 0.85)' }
   ];
   let colorIndex = 0;
 

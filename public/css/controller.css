@@ -1,15 +1,36 @@
+/* =========================================================
+   VirtualClicker - Smartphone Controller Stylesheet
+   Theme: Dark & Blue Neon (Handheld Cyber-Remote)
+   ========================================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;800&display=swap');
+
 :root {
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
-  --bg-dark: #090d16;
-  --surface: #131b2e;
-  --surface-light: #1e293b;
-  --border: #334155;
+  /* Blue Neon Cyber Palette */
+  --neon-blue: #00d4ff;
+  --neon-cyan: #38bdf8;
+  --neon-electric: #0066ff;
+  --neon-glow: rgba(0, 212, 255, 0.45);
+  --neon-border: rgba(0, 212, 255, 0.3);
+  
+  /* Deep Dark Surfaces */
+  --bg-dark: #050812;
+  --surface: rgba(10, 18, 36, 0.9);
+  --surface-light: rgba(16, 27, 52, 0.85);
+  --border: rgba(0, 212, 255, 0.18);
+  
+  /* Text */
   --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --danger: #ef4444;
-  --success: #10b981;
+  --text-ice: #e2f1ff;
+  --text-muted: #8fa3bf;
+  
+  /* Status Colors */
+  --danger: #ff3366;
+  --success: #00f0ff;
   --warning: #f59e0b;
+  
+  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
 * {
@@ -29,7 +50,8 @@ html, body {
   position: fixed;
   background-color: var(--bg-dark);
   color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-main);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* App Container - Guaranteed Fit on 100% Mobile Viewports */
@@ -44,110 +66,137 @@ html, body {
   margin: 0 auto;
   position: relative;
   overflow: hidden;
-  padding-bottom: max(0.4rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  background: 
+    radial-gradient(circle at 50% -10%, rgba(0, 212, 255, 0.12) 0%, transparent 60%),
+    radial-gradient(circle at 50% 110%, rgba(0, 102, 255, 0.1) 0%, transparent 60%),
+    #050812;
 }
 
-/* Top App Header */
+/* =========================================================
+   Top App Header
+   ========================================================= */
 header {
   flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem 0.85rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  padding: 0.6rem 0.95rem;
+  background: rgba(9, 16, 32, 0.92);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--neon-border);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  z-index: 10;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .brand-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--danger);
+  width: 9px;
+  height: 9px;
+  background: var(--neon-blue);
   border-radius: 50%;
-  box-shadow: 0 0 8px var(--danger);
+  box-shadow: 0 0 10px var(--neon-blue), 0 0 16px rgba(0, 212, 255, 0.8);
+  animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
 }
 
 .brand-name {
-  font-size: 0.9rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #ffffff 40%, var(--neon-cyan) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .room-badge {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   font-weight: 800;
-  color: #38bdf8;
-  background: var(--surface-light);
-  padding: 0.2rem 0.5rem;
-  border-radius: 0.35rem;
-  letter-spacing: 0.05em;
+  font-family: var(--font-mono);
+  color: var(--neon-blue);
+  background: rgba(0, 212, 255, 0.1);
+  border: 1px solid var(--neon-border);
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.45rem;
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 10px rgba(0, 212, 255, 0.15);
 }
 
 .btn-switch-to-host {
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 0.28rem 0.6rem;
-  border-radius: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-ice);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 700;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  transition: all 0.2s;
+  gap: 0.3rem;
+  transition: all 0.2s ease;
 }
+
 .btn-switch-to-host:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(0, 212, 255, 0.15);
+  border-color: var(--neon-blue);
   color: #fff;
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
 }
 
 .status-pill {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
 .dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--warning);
 }
 
 .dot.connected {
-  background: var(--success);
-  box-shadow: 0 0 6px var(--success);
+  background: var(--neon-blue);
+  box-shadow: 0 0 10px var(--neon-blue), 0 0 14px rgba(0, 212, 255, 0.8);
 }
 
 /* iOS Alert Banner */
 #alert-banner {
   flex-shrink: 0;
-  background: #f59e0b;
+  background: linear-gradient(90deg, #f59e0b, #d97706);
   color: #000;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.72rem;
-  font-weight: 600;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-align: center;
   display: none;
 }
 
-/* Compact Timer Section */
+/* =========================================================
+   Compact Presentation Timer Section
+   ========================================================= */
 #timer-section {
   flex-shrink: 0;
-  background: #0b1120;
-  padding: 0.35rem 0.85rem;
+  background: rgba(7, 13, 26, 0.9);
+  padding: 0.45rem 0.95rem;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
 .timer-row {
@@ -157,47 +206,59 @@ header {
 }
 
 .timer-digits {
-  font-family: monospace;
-  font-size: 1.15rem;
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
   font-weight: 800;
-  color: var(--success);
-  letter-spacing: 0.04em;
+  color: var(--neon-blue);
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 12px rgba(0, 212, 255, 0.5);
   transition: color 0.3s ease;
 }
 
 .timer-digits.warning {
   color: var(--warning);
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
 }
 
 .timer-digits.danger {
   color: var(--danger);
+  text-shadow: 0 0 15px rgba(255, 51, 102, 0.6);
   animation: pulse-danger 1s infinite;
 }
 
 @keyframes pulse-danger {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.4; }
 }
 
 .timer-controls {
   display: flex;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
 .btn-mini {
-  background: var(--surface-light);
-  border: 1px solid var(--border);
-  color: var(--text-main);
-  padding: 0.2rem 0.45rem;
-  border-radius: 0.35rem;
-  font-size: 0.7rem;
+  background: rgba(14, 24, 46, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-ice);
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
   cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-mini:hover, .btn-mini:active {
+  background: rgba(0, 212, 255, 0.2);
+  border-color: var(--neon-blue);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
 }
 
 .progress-track {
   width: 100%;
   height: 3px;
-  background: var(--surface-light);
+  background: rgba(255, 255, 255, 0.06);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -205,50 +266,57 @@ header {
 .progress-fill {
   height: 100%;
   width: 100%;
-  background: var(--success);
+  background: linear-gradient(90deg, var(--neon-electric), var(--neon-blue));
+  box-shadow: 0 0 8px var(--neon-blue);
   transition: width 1s linear, background-color 0.3s ease;
 }
 
-/* Mode Switch Tabs */
+/* =========================================================
+   Mode Switch Tabs (Dual-Mode Input)
+   ========================================================= */
 .tabs-mode {
   flex-shrink: 0;
   display: flex;
-  background: var(--surface);
-  padding: 0.25rem 0.6rem;
-  gap: 0.4rem;
+  background: rgba(9, 16, 32, 0.85);
+  padding: 0.35rem 0.65rem;
+  gap: 0.45rem;
   border-bottom: 1px solid var(--border);
 }
 
 .tab-btn {
   flex: 1;
-  padding: 0.4rem;
-  border-radius: 0.45rem;
-  border: none;
+  padding: 0.48rem;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.82rem;
+  font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  transition: all 0.2s ease;
+  gap: 0.4rem;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tab-btn.active {
-  background: var(--primary);
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4);
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.18), rgba(0, 102, 255, 0.18));
+  border-color: var(--neon-blue);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(0, 212, 255, 0.3);
+  text-shadow: 0 0 8px rgba(0, 212, 255, 0.4);
 }
 
-/* Main Interactive Control Area - Flex Scroll/Shrink Safe */
+/* =========================================================
+   Main Interactive Control Area
+   ========================================================= */
 #viewport-controls {
   flex: 1;
-  min-height: 0; /* Kunci fleksibilitas CSS agar konten pas layar */
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0.5rem;
+  padding: 0.6rem;
   overflow: hidden;
   position: relative;
 }
@@ -258,7 +326,7 @@ header {
   min-height: 0;
   display: none;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.55rem;
   height: 100%;
 }
 
@@ -270,78 +338,112 @@ header {
 #air-aim-button {
   flex: 1;
   min-height: 0;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  border: 2px dashed rgba(59, 130, 246, 0.5);
-  border-radius: 1rem;
+  background: radial-gradient(circle at 50% 50%, rgba(14, 25, 52, 0.85) 0%, rgba(6, 11, 24, 0.95) 100%);
+  border: 2px dashed var(--neon-border);
+  border-radius: 1.25rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 0.5rem 0.75rem;
-  color: #cbd5e1;
+  padding: 0.75rem;
+  color: var(--text-ice);
   cursor: pointer;
-  transition: all 0.2s ease;
-  user-select: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.6);
+}
+
+#air-aim-button::before {
+  content: '';
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  border: 1px dashed rgba(0, 212, 255, 0.2);
+  animation: radar-spin 12s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes radar-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+#air-aim-button:hover {
+  border-color: var(--neon-blue);
+  box-shadow: 0 0 25px rgba(0, 212, 255, 0.2), inset 0 0 30px rgba(0, 212, 255, 0.1);
 }
 
 #air-aim-button.aiming {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(239, 68, 68, 0.05) 100%);
-  border: 2px solid var(--danger);
-  box-shadow: inset 0 0 25px rgba(239, 68, 68, 0.25);
+  background: radial-gradient(circle at 50% 50%, rgba(0, 212, 255, 0.22) 0%, rgba(0, 102, 255, 0.15) 100%);
+  border: 2px solid var(--neon-blue);
+  box-shadow: 0 0 35px rgba(0, 212, 255, 0.45), inset 0 0 30px rgba(0, 212, 255, 0.3);
 }
 
 .aim-icon {
-  font-size: 2.2rem;
-  margin-bottom: 0.25rem;
+  font-size: 2.5rem;
+  margin-bottom: 0.35rem;
+  filter: drop-shadow(0 0 16px rgba(0, 212, 255, 0.5));
 }
 
 .aim-text {
-  font-size: 1rem;
-  font-weight: 700;
-  color: #f1f5f9;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.01em;
 }
 
 .aim-hint {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
-  margin-top: 0.2rem;
+  margin-top: 0.25rem;
 }
 
 .gyro-toolbar {
   flex-shrink: 0;
   display: flex;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .btn-secondary {
   flex: 1;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-main);
-  padding: 0.5rem;
-  border-radius: 0.5rem;
-  font-size: 0.8rem;
-  font-weight: 600;
+  background: rgba(10, 18, 36, 0.9);
+  border: 1px solid var(--neon-border);
+  color: var(--text-ice);
+  padding: 0.55rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-.btn-secondary:active {
-  background: var(--surface-light);
-  transform: scale(0.98);
+.btn-secondary:hover, .btn-secondary:active {
+  background: rgba(0, 212, 255, 0.15);
+  border-color: var(--neon-blue);
+  color: #ffffff;
+  box-shadow: 0 0 15px rgba(0, 212, 255, 0.3);
+  transform: translateY(-1px);
 }
 
 /* Mode B: Virtual Trackpad Panel */
 #trackpad-area {
   flex: 1;
   min-height: 0;
-  background: linear-gradient(145deg, #131b2e 0%, #0a0f1d 100%);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
+  background: 
+    linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, rgba(14, 25, 52, 0.9) 0%, rgba(6, 11, 24, 0.98) 100%);
+  background-size: 30px 30px, 30px 30px, 100% 100%;
+  border: 1px solid var(--neon-border);
+  border-radius: 1.25rem;
   position: relative;
   overflow: hidden;
   touch-action: none;
@@ -349,27 +451,30 @@ header {
   align-items: center;
   justify-content: center;
   cursor: grab;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.8);
 }
 
 .trackpad-indicator {
   position: absolute;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: rgba(56, 189, 248, 0.4);
-  border: 2px solid #38bdf8;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+  background: rgba(0, 212, 255, 0.25);
+  border: 2px solid var(--neon-blue);
+  box-shadow: 0 0 20px var(--neon-blue), inset 0 0 10px rgba(0, 212, 255, 0.5);
   pointer-events: none;
   transform: translate(-50%, -50%);
   display: none;
 }
 
 .trackpad-hint {
-  font-size: 0.8rem;
-  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--neon-cyan);
   text-align: center;
   pointer-events: none;
-  line-height: 1.4;
+  line-height: 1.5;
+  text-shadow: 0 0 10px rgba(0, 212, 255, 0.4);
 }
 
 /* Quick Actions Sub-Bar */
@@ -377,82 +482,104 @@ header {
   flex-shrink: 0;
   display: flex;
   justify-content: space-around;
-  padding: 0.35rem 0.5rem;
-  background: #0b1120;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 0.45rem 0.65rem;
+  background: rgba(8, 14, 28, 0.92);
+  border-top: 1px solid var(--border);
 }
 
 .btn-action-pill {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-muted);
-  font-size: 0.72rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.35rem;
+  transition: all 0.2s ease;
 }
 
 .btn-action-pill:active, .btn-action-pill.active {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.15);
+  color: var(--neon-blue);
+  background: rgba(0, 212, 255, 0.12);
+  border-color: var(--neon-border);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.25);
 }
 
-/* Primary Slide Navigation Buttons Bar - ALWAYS 100% VISIBLE */
+/* =========================================================
+   Primary Slide Navigation Buttons Bar - VIBRANT NEON
+   ========================================================= */
 #slide-nav-bar {
   flex-shrink: 0;
   display: grid;
   grid-template-columns: 1fr 2fr;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem 0.6rem;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  gap: 0.65rem;
+  padding: 0.55rem 0.85rem 0.65rem;
+  background: rgba(9, 16, 32, 0.95);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--neon-border);
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5);
   z-index: 20;
 }
 
 .btn-nav {
-  height: 54px;
-  border-radius: 0.85rem;
+  height: 56px;
+  border-radius: 0.95rem;
   border: none;
   font-weight: 800;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  transition: transform 0.1s ease, filter 0.1s ease;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  gap: 0.45rem;
+  letter-spacing: -0.01em;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
 .btn-nav:active {
-  transform: scale(0.96);
-  filter: brightness(0.9);
+  transform: scale(0.97);
 }
 
 .btn-prev {
-  background: var(--surface-light);
-  color: var(--text-main);
-  border: 1px solid var(--border);
+  background: rgba(14, 25, 48, 0.9);
+  color: var(--text-ice);
+  border: 1px solid var(--neon-border);
+}
+
+.btn-prev:active {
+  background: rgba(20, 35, 68, 1);
+  border-color: var(--neon-blue);
+  box-shadow: 0 0 15px rgba(0, 212, 255, 0.25);
 }
 
 .btn-next {
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, var(--neon-blue) 0%, var(--neon-electric) 100%);
   color: #ffffff;
-  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 0 25px rgba(0, 212, 255, 0.45);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
 }
 
-/* Join Room Modal */
+.btn-next:active {
+  box-shadow: 0 0 35px rgba(0, 212, 255, 0.7);
+}
+
+/* =========================================================
+   Join Room Modal (Cyber Neon)
+   ========================================================= */
 #modal-join {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(9, 13, 22, 0.95);
-  backdrop-filter: blur(12px);
+  background: rgba(4, 7, 15, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -467,55 +594,73 @@ header {
 
 .join-card {
   width: 100%;
-  max-width: 340px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 1.25rem;
-  padding: 1.5rem;
+  max-width: 350px;
+  background: rgba(10, 18, 36, 0.94);
+  border: 1px solid var(--neon-border);
+  border-radius: 1.5rem;
+  padding: 2rem 1.75rem;
   text-align: center;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px rgba(0, 212, 255, 0.2);
 }
 
 .join-card h2 {
-  font-size: 1.35rem;
+  font-size: 1.45rem;
+  font-weight: 800;
   margin-bottom: 0.5rem;
+  color: #ffffff;
+  letter-spacing: -0.02em;
 }
 
 .join-card p {
   font-size: 0.85rem;
   color: var(--text-muted);
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.35rem;
+  line-height: 1.5;
 }
 
 .room-input {
   width: 100%;
   padding: 0.85rem;
-  font-size: 1.5rem;
+  font-size: 1.6rem;
+  font-family: var(--font-mono);
   text-align: center;
   font-weight: 800;
-  letter-spacing: 0.2em;
-  background: var(--surface-light);
-  border: 2px solid var(--border);
-  border-radius: 0.75rem;
-  color: #fff;
+  letter-spacing: 0.25em;
+  background: rgba(6, 11, 24, 0.85);
+  border: 2px solid var(--neon-border);
+  border-radius: 0.85rem;
+  color: var(--neon-blue);
   text-transform: uppercase;
-  margin-bottom: 1rem;
+  margin-bottom: 1.15rem;
+  text-shadow: 0 0 12px rgba(0, 212, 255, 0.4);
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
+  transition: all 0.22s ease;
 }
 
 .room-input:focus {
   outline: none;
-  border-color: var(--primary);
+  border-color: var(--neon-blue);
+  box-shadow: 0 0 25px rgba(0, 212, 255, 0.4);
+  background: rgba(10, 18, 36, 0.95);
 }
 
 .btn-submit-room {
   width: 100%;
-  padding: 0.85rem;
-  background: var(--primary);
-  color: #fff;
+  padding: 0.9rem;
+  background: linear-gradient(135deg, var(--neon-blue) 0%, var(--neon-electric) 100%);
+  color: #ffffff;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: 0.85rem;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 0 24px rgba(0, 212, 255, 0.4);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-submit-room:hover, .btn-submit-room:active {
+  box-shadow: 0 0 35px rgba(0, 212, 255, 0.65);
+  transform: translateY(-2px);
 }
 
 /* Live Sensor Status Elements */
@@ -524,45 +669,47 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.25rem 0.6rem;
-  background: rgba(30, 41, 59, 0.5);
-  border-radius: 0.4rem;
-  font-size: 0.72rem;
-  font-family: monospace;
+  padding: 0.3rem 0.75rem;
+  background: rgba(8, 14, 28, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
 }
 
 .sensor-badge {
   font-weight: 700;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .sensor-coords {
-  color: #38bdf8;
+  color: var(--neon-cyan);
   font-weight: 700;
+  text-shadow: 0 0 8px rgba(0, 212, 255, 0.4);
 }
 
 .btn-enable-sensor {
   flex-shrink: 0;
-  background: #3b82f6;
+  background: linear-gradient(135deg, var(--neon-blue), var(--neon-electric));
   color: #fff;
   border: none;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  font-size: 0.8rem;
-  font-weight: 700;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 800;
   cursor: pointer;
   text-align: center;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 0 18px rgba(0, 212, 255, 0.35);
 }
 
 .http-notice {
   flex-shrink: 0;
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
   color: #fbbf24;
-  padding: 0.4rem 0.6rem;
-  border-radius: 0.5rem;
-  font-size: 0.72rem;
-  line-height: 1.35;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.6rem;
+  font-size: 0.74rem;
+  line-height: 1.4;
   text-align: center;
 }
