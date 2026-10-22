@@ -7,6 +7,12 @@ const crypto = require('crypto');
 const USERS_FILE = path.join(__dirname, 'users.json');
 const CODES_FILE = path.join(__dirname, 'access_codes.json');
 const LOGS_FILE = path.join(__dirname, 'activity_logs.json');
+const ASSIGNMENTS_FILE = path.join(__dirname, 'assignments.json');
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
 
 // PBKDF2 Password Hashing
 function hashPassword(password, salt) {
@@ -60,18 +66,34 @@ const ActivityLogSchema = new mongoose.Schema({
   timestamp: { type: Date, default: Date.now }
 });
 
+const FileAssignmentSchema = new mongoose.Schema({
+  fileId: { type: String, required: true, unique: true },
+  username: { type: String, required: true },
+  classCode: { type: String, default: null },
+  originalName: { type: String, required: true },
+  storedName: { type: String, required: true },
+  filePath: { type: String, required: true },
+  fileType: { type: String, default: 'pdf' }, // 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'other'
+  fileSize: { type: Number, default: 0 },
+  uploadedAt: { type: Date, default: Date.now },
+  expiresAt: { type: Date, required: true } // Otomatis kadaluarsa 3 hari setelah upload
+});
+
 let UserModel = null;
 let AccessCodeModel = null;
 let ActivityLogModel = null;
+let FileAssignmentModel = null;
 
 try {
   UserModel = mongoose.model('User', UserSchema);
   AccessCodeModel = mongoose.model('AccessCode', AccessCodeSchema);
   ActivityLogModel = mongoose.model('ActivityLog', ActivityLogSchema);
+  FileAssignmentModel = mongoose.model('FileAssignment', FileAssignmentSchema);
 } catch (e) {
   UserModel = mongoose.models.User;
   AccessCodeModel = mongoose.models.AccessCode;
   ActivityLogModel = mongoose.models.ActivityLog;
+  FileAssignmentModel = mongoose.models.FileAssignment;
 }
 
 // ==========================================
@@ -129,11 +151,27 @@ function localSaveLog(logEntry) {
   try {
     const logs = localLoadLogs();
     logs.unshift(logEntry);
-    if (logs.length > 200) logs.pop(); // keep last 200
+    if (logs.length > 200) logs.pop();
     fs.writeFileSync(LOGS_FILE, JSON.stringify(logs, null, 2));
   } catch (err) {
     console.warn('Error saving local log:', err.message);
   }
+}
+
+function localLoadAssignments() {
+  if (!fs.existsSync(ASSIGNMENTS_FILE)) {
+    fs.writeFileSync(ASSIGNMENTS_FILE, JSON.stringify([], null, 2));
+    return [];
+  }
+  try {
+    return JSON.parse(fs.readFileSync(ASSIGNMENTS_FILE, 'utf8'));
+  } catch (err) {
+    return [];
+  }
+}
+
+function localSaveAssignments(list) {
+  fs.writeFileSync(ASSIGNMENTS_FILE, JSON.stringify(list, null, 2));
 }
 
 function localResetToAdminOnly() {
@@ -185,6 +223,9 @@ async function initDatabase() {
 
       // Pastikan Akun Admin TRICKSTER & Kode Demo Ada di Cloud MongoDB
       await seedAndMigrateToMongo();
+      
+      // Jalankan pembersihan berkas kadaluarsa (> 3 hari)
+      await cleanupExpiredFiles();
       return;
     } catch (err) {
       dbState.mode = 'local';
@@ -203,14 +244,13 @@ async function initDatabase() {
   if (!fs.existsSync(USERS_FILE)) {
     localResetToAdminOnly();
   }
+  await cleanupExpiredFiles();
 }
 
-// Sinkronisasi Admin default dan migrasi file lokal ke MongoDB
 async function seedAndMigrateToMongo() {
   if (dbState.mode !== 'mongodb') return;
 
   try {
-    // 1. Cek Admin TRICKSTER
     const adminExists = await UserModel.findOne({ usernameKey: 'trickster' });
     if (!adminExists) {
       const adminSalt = crypto.randomBytes(16).toString('hex');
@@ -228,10 +268,8 @@ async function seedAndMigrateToMongo() {
       console.log('[DATABASE] 👤 Akun Admin TRICKSTER otomatis dibuat di MongoDB Atlas!');
     }
 
-    // 2. Cek Demo Class
     const codeCount = await AccessCodeModel.countDocuments();
     if (codeCount === 0) {
-      // Migrasikan dari lokal jika ada
       const localCodes = localLoadCodes();
       const codeKeys = Object.keys(localCodes);
       if (codeKeys.length > 0) {
@@ -246,7 +284,6 @@ async function seedAndMigrateToMongo() {
             students: item.students || []
           });
         }
-        console.log(`[DATABASE] 📁 Berhasil memigrasi ${codeKeys.length} folder kelas lokal ke MongoDB!`);
       } else {
         await AccessCodeModel.create({
           code: 'KELAS-32-DEMO',
@@ -255,26 +292,6 @@ async function seedAndMigrateToMongo() {
           usedCount: 0,
           createdAt: new Date(),
           students: []
-        });
-        console.log('[DATABASE] 📁 Folder kelas KELAS-32-DEMO dibuat di MongoDB Atlas!');
-      }
-    }
-
-    // 3. Migrasi User Lokal jika MongoDB masih kosong
-    const userCount = await UserModel.countDocuments();
-    if (userCount <= 1) { // Hanya ada admin
-      const localUsers = localLoadUsers();
-      for (const k of Object.keys(localUsers)) {
-        if (k.toLowerCase() === 'trickster') continue;
-        const u = localUsers[k];
-        await UserModel.create({
-          usernameKey: u.username.toLowerCase(),
-          username: u.username,
-          salt: u.salt,
-          hash: u.hash,
-          role: u.role || 'student',
-          classCode: u.classCode || null,
-          createdAt: u.createdAt ? new Date(u.createdAt) : new Date()
         });
       }
     }
@@ -287,7 +304,6 @@ async function seedAndMigrateToMongo() {
 // UNIFIED DATA OPERATIONS (ASYNC)
 // ==========================================
 
-// Get user by username
 async function getUser(username) {
   const cleanKey = (username || '').trim().toLowerCase();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -311,7 +327,6 @@ async function getUser(username) {
   return users[cleanKey] || null;
 }
 
-// Create new student or user
 async function createUser(userData) {
   const cleanKey = userData.username.trim().toLowerCase();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -329,7 +344,6 @@ async function createUser(userData) {
       console.warn('MongoDB createUser error, fallback local:', e.message);
     }
   }
-  // Simpan juga di lokal sebagai cadangan
   const users = localLoadUsers();
   users[cleanKey] = {
     username: userData.username,
@@ -343,7 +357,6 @@ async function createUser(userData) {
   return users[cleanKey];
 }
 
-// Get all users (as key-value map for compatibility)
 async function getAllUsers() {
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
     try {
@@ -367,7 +380,250 @@ async function getAllUsers() {
   return localLoadUsers();
 }
 
-// Get access code by code string
+// Edit kata sandi pengguna oleh Admin
+async function updateUserPassword(username, newPassword) {
+  const cleanKey = (username || '').trim().toLowerCase();
+  const newSalt = crypto.randomBytes(16).toString('hex');
+  const newHash = hashPassword(newPassword, newSalt);
+
+  let success = false;
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      const res = await UserModel.updateOne(
+        { usernameKey: cleanKey },
+        { $set: { salt: newSalt, hash: newHash } }
+      );
+      if (res.matchedCount > 0) success = true;
+    } catch (e) {
+      console.warn('MongoDB updateUserPassword error:', e.message);
+    }
+  }
+
+  const users = localLoadUsers();
+  if (users[cleanKey]) {
+    users[cleanKey].salt = newSalt;
+    users[cleanKey].hash = newHash;
+    localSaveUsers(users);
+    success = true;
+  }
+
+  return success;
+}
+
+// Hapus akun pengguna oleh Admin
+async function deleteUser(username) {
+  const cleanKey = (username || '').trim().toLowerCase();
+  if (cleanKey === 'trickster') {
+    return { success: false, message: 'Akun Administrator Utama (TRICKSTER) tidak dapat dihapus!' };
+  }
+
+  const user = await getUser(cleanKey);
+  if (!user) {
+    return { success: false, message: 'Pengguna tidak ditemukan.' };
+  }
+
+  // 1. Hapus dari database user
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      await UserModel.deleteOne({ usernameKey: cleanKey });
+    } catch (e) {}
+  }
+  const users = localLoadUsers();
+  if (users[cleanKey]) {
+    delete users[cleanKey];
+    localSaveUsers(users);
+  }
+
+  // 2. Hapus siswa dari AccessCode students array jika ada classCode
+  if (user.classCode) {
+    const cleanCode = user.classCode.toUpperCase().trim();
+    if (dbState.mode === 'mongodb' && dbState.isConnected) {
+      try {
+        await AccessCodeModel.updateOne(
+          { code: cleanCode },
+          {
+            $pull: { students: { username: user.username } },
+            $inc: { usedCount: -1 }
+          }
+        );
+      } catch (e) {}
+    }
+    const codes = localLoadCodes();
+    if (codes[cleanCode]) {
+      codes[cleanCode].students = (codes[cleanCode].students || []).filter(s => s.username.toLowerCase() !== cleanKey);
+      codes[cleanCode].usedCount = Math.max(0, (codes[cleanCode].usedCount || 1) - 1);
+      localSaveCodes(codes);
+    }
+  }
+
+  // 3. Hapus semua file tugas pengguna
+  await deleteAllUserFiles(user.username);
+
+  return { success: true, message: `Akun ${user.username} berhasil dihapus beserta seluruh filenya.` };
+}
+
+// ==========================================
+// FILE STORAGE & AUTO-CLEANUP (3 HARI / 72 JAM)
+// ==========================================
+
+async function saveUserFile(fileData) {
+  const cleanUsername = fileData.username.trim();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000); // 3 hari / 72 jam
+
+  const entry = {
+    fileId: fileData.fileId || crypto.randomBytes(12).toString('hex'),
+    username: cleanUsername,
+    classCode: fileData.classCode || null,
+    originalName: fileData.originalName,
+    storedName: fileData.storedName,
+    filePath: fileData.filePath,
+    fileType: fileData.fileType || 'pdf',
+    fileSize: fileData.fileSize || 0,
+    uploadedAt: now,
+    expiresAt: expiresAt
+  };
+
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      await FileAssignmentModel.create(entry);
+    } catch (e) {
+      console.warn('MongoDB saveUserFile error:', e.message);
+    }
+  }
+
+  const localList = localLoadAssignments();
+  localList.unshift({
+    ...entry,
+    uploadedAt: entry.uploadedAt.toISOString(),
+    expiresAt: entry.expiresAt.toISOString()
+  });
+  localSaveAssignments(localList);
+
+  return entry;
+}
+
+async function getUserFiles(username) {
+  const cleanUsername = (username || '').trim().toLowerCase();
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      const docs = await FileAssignmentModel.find({
+        username: { $regex: new RegExp(`^${cleanUsername}$`, 'i') }
+      }).sort({ uploadedAt: -1 }).lean();
+      return docs.map(d => ({
+        ...d,
+        uploadedAt: d.uploadedAt ? d.uploadedAt.toISOString() : new Date().toISOString(),
+        expiresAt: d.expiresAt ? d.expiresAt.toISOString() : new Date().toISOString()
+      }));
+    } catch (e) {
+      console.warn('MongoDB getUserFiles error:', e.message);
+    }
+  }
+
+  const localList = localLoadAssignments();
+  return localList.filter(f => f.username.toLowerCase() === cleanUsername);
+}
+
+async function getFileById(fileId) {
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      const doc = await FileAssignmentModel.findOne({ fileId }).lean();
+      if (doc) {
+        return {
+          ...doc,
+          uploadedAt: doc.uploadedAt ? doc.uploadedAt.toISOString() : new Date().toISOString(),
+          expiresAt: doc.expiresAt ? doc.expiresAt.toISOString() : new Date().toISOString()
+        };
+      }
+    } catch (e) {}
+  }
+
+  const localList = localLoadAssignments();
+  return localList.find(f => f.fileId === fileId) || null;
+}
+
+async function deleteUserFile(fileId, username) {
+  const file = await getFileById(fileId);
+  if (!file) return false;
+
+  // Jika bukan admin dan bukan pemilik file
+  if (username && username.toLowerCase() !== 'trickster' && file.username.toLowerCase() !== username.toLowerCase()) {
+    return false;
+  }
+
+  // Hapus fisik file di disk
+  if (file.filePath && fs.existsSync(file.filePath)) {
+    try { fs.unlinkSync(file.filePath); } catch (e) {}
+  }
+
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      await FileAssignmentModel.deleteOne({ fileId });
+    } catch (e) {}
+  }
+
+  const localList = localLoadAssignments();
+  const filtered = localList.filter(f => f.fileId !== fileId);
+  localSaveAssignments(filtered);
+  return true;
+}
+
+async function deleteAllUserFiles(username) {
+  const files = await getUserFiles(username);
+  for (const f of files) {
+    await deleteUserFile(f.fileId, 'trickster');
+  }
+}
+
+// Auto-cleanup file yang umurnya melewati 3 hari (72 jam)
+async function cleanupExpiredFiles() {
+  const now = new Date();
+  let deletedCount = 0;
+  const deletedFiles = [];
+
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      const expiredDocs = await FileAssignmentModel.find({ expiresAt: { $lte: now } }).lean();
+      for (const doc of expiredDocs) {
+        if (doc.filePath && fs.existsSync(doc.filePath)) {
+          try { fs.unlinkSync(doc.filePath); } catch (e) {}
+        }
+        await FileAssignmentModel.deleteOne({ _id: doc._id });
+        deletedCount++;
+        deletedFiles.push(doc.originalName);
+      }
+    } catch (e) {
+      console.warn('MongoDB cleanup error:', e.message);
+    }
+  }
+
+  const localList = localLoadAssignments();
+  const kept = [];
+  for (const item of localList) {
+    const expDate = new Date(item.expiresAt);
+    if (expDate <= now) {
+      if (item.filePath && fs.existsSync(item.filePath)) {
+        try { fs.unlinkSync(item.filePath); } catch (e) {}
+      }
+      deletedCount++;
+      deletedFiles.push(item.originalName);
+    } else {
+      kept.push(item);
+    }
+  }
+  localSaveAssignments(kept);
+
+  if (deletedCount > 0) {
+    console.log(`[CLEANUP] 🧹 Berhasil membersihkan ${deletedCount} file tugas yang telah melewati batas 3 hari!`);
+  }
+
+  return { deletedCount, deletedFiles };
+}
+
+// ==========================================
+// ACCESS CODES MANAGEMENT
+// ==========================================
+
 async function getAccessCode(code) {
   const cleanCode = (code || '').toUpperCase().trim();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -393,7 +649,6 @@ async function getAccessCode(code) {
   return codes[cleanCode] || null;
 }
 
-// Get all access codes list
 async function getAllAccessCodes() {
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
     try {
@@ -417,7 +672,6 @@ async function getAllAccessCodes() {
   return Object.values(codes);
 }
 
-// Create new access code
 async function saveAccessCode(codeData) {
   const cleanCode = codeData.code.toUpperCase().trim();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -447,7 +701,6 @@ async function saveAccessCode(codeData) {
   return codes[cleanCode];
 }
 
-// Add student to access code and increment usedCount
 async function addStudentToCode(code, student) {
   const cleanCode = (code || '').toUpperCase().trim();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -480,7 +733,6 @@ async function addStudentToCode(code, student) {
   }
 }
 
-// Delete access code
 async function deleteAccessCode(code) {
   const cleanCode = (code || '').toUpperCase().trim();
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
@@ -499,7 +751,10 @@ async function deleteAccessCode(code) {
   return false;
 }
 
-// Record activity log for admin monitoring
+// ==========================================
+// ACTIVITY LOGS
+// ==========================================
+
 async function recordActivityLog(logData) {
   const entry = {
     username: logData.username || 'Anonymous',
@@ -517,18 +772,14 @@ async function recordActivityLog(logData) {
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
     try {
       await ActivityLogModel.create(entry);
-    } catch (e) {
-      // ignore
-    }
+    } catch (e) {}
   }
-  // Local fallback log
   localSaveLog({
     ...entry,
     timestamp: entry.timestamp.toISOString()
   });
 }
 
-// Get activity logs (recent entries)
 async function getActivityLogs(limit = 60) {
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
     try {
@@ -545,7 +796,6 @@ async function getActivityLogs(limit = 60) {
   return logs.slice(0, limit);
 }
 
-// Return DB connection health status
 function getDbStatus() {
   return {
     mode: dbState.mode,
@@ -561,6 +811,8 @@ module.exports = {
   getUser,
   createUser,
   getAllUsers,
+  updateUserPassword,
+  deleteUser,
   getAccessCode,
   getAllAccessCodes,
   saveAccessCode,
@@ -570,5 +822,11 @@ module.exports = {
   getActivityLogs,
   getDbStatus,
   hashPassword,
-  localResetToAdminOnly
+  localResetToAdminOnly,
+  saveUserFile,
+  getUserFiles,
+  getFileById,
+  deleteUserFile,
+  cleanupExpiredFiles,
+  UPLOADS_DIR
 };

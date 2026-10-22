@@ -6,6 +6,8 @@ const os = require('os');
 const QRCode = require('qrcode');
 const { exec } = require('child_process');
 const crypto = require('crypto');
+const fs = require('fs');
+const multer = require('multer');
 const auth = require('./auth');
 
 process.on('uncaughtException', (err) => {
@@ -64,6 +66,37 @@ const localIp = getLocalIpAddress();
 // Middleware
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Konfigurasi Multer Penyimpanan File Tugas Siswa (PDF, PPTX, DOCX, XLSX)
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + crypto.randomBytes(4).toString('hex');
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `${uniqueSuffix}${ext}`);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 60 * 1024 * 1024 }, // Max 60MB per file
+  fileFilter: (req, file, cb) => {
+    const allowed = ['.pdf', '.pptx', '.ppt', '.docx', '.doc', '.xlsx', '.xls'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowed.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Format file tidak didukung! Format yang didukung: PDF, PPTX, DOCX, XLSX.'));
+    }
+  }
+});
 
 // Shortcut URL ramah untuk Smartphone & Host
 app.get(['/remote', '/hp', '/controller'], (req, res) => {
@@ -265,6 +298,168 @@ app.get('/api/admin/activity-logs', requireAdmin, async (req, res) => {
   const limit = parseInt(req.query.limit, 10) || 50;
   const logs = await auth.getActivityLogs(limit);
   res.json({ success: true, data: logs });
+});
+
+// 8. Ambil Seluruh Pengguna untuk Manajemen Admin (Lihat, Edit Password, Hapus User)
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  try {
+    const list = await auth.getAllUsersDetailed();
+    res.json({ success: true, data: list });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 9. Admin Mengubah / Reset Kata Sandi Pengguna
+app.put('/api/admin/users/:username/password', requireAdmin, async (req, res) => {
+  const { newPassword } = req.body;
+  const result = await auth.editUserPassword(req.params.username, newPassword);
+  res.json(result);
+});
+
+// 10. Admin Menghapus Akun Pengguna
+app.delete('/api/admin/users/:username', requireAdmin, async (req, res) => {
+  const result = await auth.deleteUser(req.params.username);
+  res.json(result);
+});
+
+// 11. Admin Memicu Pembersihan Berkas Kedaluwarsa (> 3 hari)
+app.post('/api/admin/files/cleanup', requireAdmin, async (req, res) => {
+  try {
+    const result = await auth.cleanupExpiredFiles();
+    const count = typeof result === 'object' ? result.deletedCount : result;
+    res.json({
+      success: true,
+      message: `Pembersihan berhasil! Sebanyak ${count} berkas kedaluwarsa telah dihapus dari penyimpanan.`,
+      cleanedCount: count
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ==========================================
+// FILE STORAGE & PERSONAL ASSIGNMENTS REST API
+// ==========================================
+
+// 1. Unggah Berkas Tugas / Materi Presentasi (PDF, PPTX, DOCX, XLSX)
+app.post('/api/files/upload', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+  const session = auth.verifySession(token);
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Harap login terlebih dahulu untuk mengunggah berkas!' });
+  }
+
+  upload.single('file')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Tidak ada berkas yang dipilih!' });
+    }
+
+    try {
+      const ext = path.extname(req.file.originalname).toLowerCase().replace('.', '');
+      let fileType = 'other';
+      if (['pdf'].includes(ext)) fileType = 'pdf';
+      else if (['pptx', 'ppt'].includes(ext)) fileType = 'pptx';
+      else if (['docx', 'doc'].includes(ext)) fileType = 'docx';
+      else if (['xlsx', 'xls'].includes(ext)) fileType = 'xlsx';
+
+      const fileId = 'file_' + crypto.randomBytes(8).toString('hex');
+      // Otomatis terhapus setelah 3 hari (72 jam)
+      const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+
+      const fileData = {
+        fileId,
+        username: session.username,
+        classCode: session.classCode || null,
+        originalName: req.file.originalname,
+        storedName: req.file.filename,
+        filePath: req.file.path,
+        fileType,
+        fileSize: req.file.size,
+        uploadedAt: new Date().toISOString(),
+        expiresAt: expiresAt.toISOString()
+      };
+
+      await auth.saveUserFile(fileData);
+      await auth.recordActivityLog({
+        username: session.username,
+        classCode: session.classCode || 'Umum',
+        event: 'file_uploaded',
+        materialTitle: req.file.originalname,
+        details: `Siswa mengunggah berkas presentasi (${fileType.toUpperCase()}) seukuran ${(req.file.size / 1024).toFixed(1)} KB`
+      });
+
+      res.json({
+        success: true,
+        message: 'Berkas berhasil diunggah! Otomatis disimpan dan akan dihapus dalam 3 hari.',
+        file: fileData
+      });
+    } catch (saveErr) {
+      res.status(500).json({ success: false, message: saveErr.message });
+    }
+  });
+});
+
+// 2. Ambil Berkas Pribadi Siswa yang Sedang Login
+app.get('/api/files/my-files', async (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+  const session = auth.verifySession(token);
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Harap login terlebih dahulu!' });
+  }
+
+  const files = await auth.getUserFiles(session.username);
+  res.json({ success: true, data: files });
+});
+
+// 3. Hapus Berkas Tugas
+app.delete('/api/files/:fileId', async (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+  const session = auth.verifySession(token);
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Harap login terlebih dahulu!' });
+  }
+
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file) {
+    return res.status(404).json({ success: false, message: 'Berkas tidak ditemukan!' });
+  }
+
+  if (session.role !== 'admin' && file.username.toLowerCase() !== session.username.toLowerCase()) {
+    return res.status(403).json({ success: false, message: 'Akses ditolak! Anda hanya dapat menghapus berkas milik sendiri.' });
+  }
+
+  await auth.deleteUserFile(req.params.fileId);
+  res.json({ success: true, message: 'Berkas berhasil dihapus.' });
+});
+
+// 4. Unduh / Stream Berkas Mentah (Untuk Dibuka di Viewer PDF/PPTX/DOCX/XLSX)
+app.get('/api/files/raw/:fileId', async (req, res) => {
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || !fs.existsSync(file.filePath)) {
+    return res.status(404).send('Berkas tidak ditemukan di server atau telah kedaluwarsa.');
+  }
+
+  let contentType = 'application/octet-stream';
+  if (file.fileType === 'pdf') {
+    contentType = 'application/pdf';
+  } else if (file.fileType === 'docx') {
+    contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  } else if (file.fileType === 'xlsx') {
+    contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  } else if (file.fileType === 'pptx') {
+    contentType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  }
+
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+  fs.createReadStream(file.filePath).pipe(res);
 });
 
 // ==========================================
@@ -510,9 +705,28 @@ io.on('connection', (socket) => {
     if (typeof data.currentSlide === 'number') act.currentSlide = data.currentSlide;
     if (typeof data.totalSlides === 'number') act.totalSlides = data.totalSlides;
     if (data.materialTitle) act.materialTitle = data.materialTitle;
+    if (data.fileId) act.fileId = data.fileId;
+    if (data.fileUrl) act.fileUrl = data.fileUrl;
+    if (data.fileType) act.fileType = data.fileType;
     act.lastUpdated = Date.now();
 
     activePresentations.set(key, act);
+
+    if (currentRoom && rooms.has(currentRoom)) {
+      const roomData = rooms.get(currentRoom);
+      roomData.currentPresentation = {
+        mode: act.mode,
+        currentSlide: act.currentSlide,
+        totalSlides: act.totalSlides,
+        materialTitle: act.materialTitle,
+        fileId: act.fileId,
+        fileUrl: act.fileUrl,
+        fileType: act.fileType
+      };
+      // Broadcast update materi ke Admin spectator yang sedang menonton di dalam room
+      socket.to(currentRoom).emit('spectator_presentation_sync', roomData.currentPresentation);
+    }
+
     broadcastActivityToAdmin();
   });
 
@@ -589,6 +803,86 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('sync_slide', data);
   });
 
+  // 10. Admin Bergabung Memantau Room Siswa (Live Spectator Mode)
+  socket.on('admin_join_spectate', ({ roomCode, authToken }, callback) => {
+    const session = auth.verifySession(authToken);
+    if (!session || session.role !== 'admin') {
+      if (typeof callback === 'function') callback({ success: false, message: 'Akses ditolak! Menu ini hanya untuk Akun Admin.' });
+      return;
+    }
+
+    const normalizedRoom = (roomCode || '').toUpperCase().trim();
+    if (!rooms.has(normalizedRoom)) {
+      if (typeof callback === 'function') callback({ success: false, message: 'Ruangan tidak ditemukan atau presentasi telah selesai.' });
+      return;
+    }
+
+    const roomData = rooms.get(normalizedRoom);
+    socket.join(normalizedRoom);
+    currentRoom = normalizedRoom;
+    userRole = 'admin_spectator';
+
+    const act = roomData.ownerUsername ? activePresentations.get(roomData.ownerUsername.toLowerCase()) : null;
+
+    console.log(`[ADMIN SPECTATOR] Admin ${session.username} memantau ruangan ${normalizedRoom} milik ${roomData.ownerUsername}`);
+
+    // Beri sinyal notifikasi ke proyektor presenter host
+    socket.to(normalizedRoom).emit('admin_joined_room', {
+      adminName: session.username,
+      timestamp: Date.now()
+    });
+
+    if (typeof callback === 'function') {
+      callback({
+        success: true,
+        room: normalizedRoom,
+        owner: roomData.ownerUsername,
+        slideIndex: roomData.slideIndex || 0,
+        presentation: roomData.currentPresentation || act || {
+          mode: 'default',
+          currentSlide: 1,
+          totalSlides: 7,
+          materialTitle: 'Slide Bawaan VirtualClicker'
+        }
+      });
+    }
+  });
+
+  // 11. Admin Mengontrol Slide dari Spectator Window
+  socket.on('admin_slide_action', (data) => {
+    const targetRoom = (data.roomCode || currentRoom || '').toUpperCase().trim();
+    if (rooms.has(targetRoom)) {
+      socket.to(targetRoom).emit('slide_action', { action: data.action, fromAdmin: true });
+      sendNativeOsKey(data.action);
+    }
+  });
+
+  // 12. Admin Menggerakkan Pointer Laser Emas (Admin Crown Pointer)
+  socket.on('admin_pointer_move', (data) => {
+    const targetRoom = (data.roomCode || currentRoom || '').toUpperCase().trim();
+    if (rooms.has(targetRoom)) {
+      socket.volatile.to(targetRoom).emit('admin_pointer_move', {
+        x: data.x,
+        y: data.y,
+        active: data.active
+      });
+    }
+  });
+
+  // 13. Admin Mengirim Reaksi / Feedback Langsung ke Layar Presenter Siswa
+  socket.on('admin_send_reaction', (data) => {
+    const targetRoom = (data.roomCode || currentRoom || '').toUpperCase().trim();
+    if (rooms.has(targetRoom)) {
+      socket.to(targetRoom).emit('admin_reaction', {
+        type: data.type || 'info',
+        message: data.message || '',
+        from: 'Admin Trickster',
+        timestamp: Date.now()
+      });
+      console.log(`[ADMIN REACTION] Terkirim ke ruangan ${targetRoom}: ${data.message || data.type}`);
+    }
+  });
+
   // Handle Disconnect
   socket.on('disconnect', () => {
     if (currentRoom && rooms.has(currentRoom)) {
@@ -646,6 +940,20 @@ server.on('error', (err) => {
 
 async function startServer() {
   await auth.initDatabase();
+
+  // Jalankan pembersihan berkas tugas kedaluwarsa (> 3 hari) secara otomatis setiap 1 jam
+  setInterval(async () => {
+    try {
+      const result = await auth.cleanupExpiredFiles();
+      const cleaned = typeof result === 'object' ? result.deletedCount : result;
+      if (cleaned > 0) {
+        console.log(`[AUTO-CLEANUP] Berhasil membersihkan ${cleaned} berkas kedaluwarsa (> 3 hari).`);
+      }
+    } catch (cleanupErr) {
+      console.error('[AUTO-CLEANUP ERROR]', cleanupErr.message);
+    }
+  }, 60 * 60 * 1000);
+
   server.listen(PORT, '0.0.0.0', () => {
     const dbStatus = auth.getDbStatus();
     console.log(`=======================================================`);

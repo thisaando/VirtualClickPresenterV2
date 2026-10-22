@@ -220,6 +220,67 @@ function logoutUser(token) {
   return { success: true };
 }
 
+// ==========================================
+// ADMIN USER MANAGEMENT (EDIT, HAPUS, LIHAT)
+// ==========================================
+
+async function editUserPassword(username, newPassword) {
+  if (!username || !newPassword || newPassword.length < 6) {
+    return { success: false, message: 'Password baru minimal 6 karakter!' };
+  }
+  const cleanUsername = username.trim();
+  const ok = await db.updateUserPassword(cleanUsername, newPassword);
+  if (ok) {
+    await db.recordActivityLog({
+      username: 'ADMIN_TRICKSTER',
+      event: 'password_reset',
+      details: `Admin berhasil mengubah kata sandi untuk akun ${cleanUsername}`
+    });
+    return { success: true, message: `Kata sandi akun ${cleanUsername} berhasil diperbarui!` };
+  }
+  return { success: false, message: 'Pengguna tidak ditemukan atau gagal memperbarui password.' };
+}
+
+async function deleteUser(username) {
+  const result = await db.deleteUser(username);
+  if (result.success) {
+    // Hapus sesi aktif jika user sedang online
+    for (const [token, sess] of activeSessions.entries()) {
+      if (sess.username.toLowerCase() === username.toLowerCase()) {
+        activeSessions.delete(token);
+      }
+    }
+    await db.recordActivityLog({
+      username: 'ADMIN_TRICKSTER',
+      event: 'user_deleted',
+      details: `Admin menghapus akun ${username}`
+    });
+  }
+  return result;
+}
+
+async function getAllUsersDetailed() {
+  const users = await db.getAllUsers();
+  const codes = await db.getAllAccessCodes();
+  const codeMap = {};
+  codes.forEach(c => codeMap[c.code] = c.name);
+
+  const list = [];
+  for (const key in users) {
+    const u = users[key];
+    const userFiles = await db.getUserFiles(u.username);
+    list.push({
+      username: u.username,
+      role: u.role || 'student',
+      classCode: u.classCode || null,
+      className: u.classCode && codeMap[u.classCode] ? codeMap[u.classCode] : (u.classCode || 'Umum'),
+      createdAt: u.createdAt,
+      fileCount: userFiles.length
+    });
+  }
+  return list;
+}
+
 // Backward compatibility loaders
 async function loadUsers() {
   return await db.getAllUsers();
@@ -246,6 +307,14 @@ module.exports = {
   logoutUser,
   loadUsers,
   loadAccessCodes,
+  editUserPassword,
+  deleteUser,
+  getAllUsersDetailed,
+  saveUserFile: db.saveUserFile,
+  getUserFiles: db.getUserFiles,
+  getFileById: db.getFileById,
+  deleteUserFile: db.deleteUserFile,
+  cleanupExpiredFiles: db.cleanupExpiredFiles,
   getDbStatus: db.getDbStatus,
   recordActivityLog: db.recordActivityLog,
   getActivityLogs: db.getActivityLogs

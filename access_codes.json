@@ -3,8 +3,13 @@
     "code": "KELAS-32-DEMO",
     "name": "Kelas Presentasi TI (32 Siswa)",
     "quota": 32,
-    "usedCount": 0,
+    "usedCount": 1,
     "createdAt": "2026-10-21T04:33:39.589Z",
-    "students": []
+    "students": [
+      {
+        "username": "HASTIN",
+        "registeredAt": "2026-10-22T06:46:37.734Z"
+      }
+    ]
   }
 }

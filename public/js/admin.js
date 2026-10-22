@@ -34,10 +34,60 @@ document.addEventListener('DOMContentLoaded', () => {
   const dbLogsTbody = document.getElementById('db-logs-tbody');
   const btnRefreshLogs = document.getElementById('btn-refresh-logs');
 
+  // User Management DOM Elements
+  const usersTableTbody = document.getElementById('users-table-tbody');
+  const btnRefreshUsers = document.getElementById('btn-refresh-users');
+  const btnCleanupFiles = document.getElementById('btn-cleanup-files');
+  const modalEditPassword = document.getElementById('modal-edit-password');
+  const formEditPassword = document.getElementById('form-edit-password');
+  const editPwdUsername = document.getElementById('edit-pwd-username');
+  const editPwdNew = document.getElementById('edit-pwd-new');
+  const btnCloseEditPwd = document.getElementById('btn-close-edit-pwd');
+  const btnCancelEditPwd = document.getElementById('btn-cancel-edit-pwd');
+
+  // Spectator DOM Elements
+  const modalSpectator = document.getElementById('modal-spectator');
+  const specRoomCode = document.getElementById('spec-room-code');
+  const specOwnerName = document.getElementById('spec-owner-name');
+  const specMaterialTitle = document.getElementById('spec-material-title');
+  const specCurrentSlide = document.getElementById('spec-current-slide');
+  const specTotalSlides = document.getElementById('spec-total-slides');
+  const btnCloseSpectator = document.getElementById('btn-close-spectator');
+  const specBtnPrev = document.getElementById('spec-btn-prev');
+  const specBtnNext = document.getElementById('spec-btn-next');
+  const specBtnLaser = document.getElementById('spec-btn-laser');
+  const specLaserCanvas = document.getElementById('spec-laser-canvas');
+  const specPointerHitbox = document.getElementById('spec-pointer-hitbox');
+  const specPdfContainer = document.getElementById('spec-pdf-container');
+  const specPdfCanvas = document.getElementById('spec-pdf-canvas');
+  const specDocxContainer = document.getElementById('spec-docx-container');
+  const specDocxWrapper = document.getElementById('spec-docx-wrapper');
+  const specXlsxContainer = document.getElementById('spec-xlsx-container');
+  const specXlsxTabs = document.getElementById('spec-xlsx-tabs');
+  const specXlsxContent = document.getElementById('spec-xlsx-content');
+  const specDefaultSlides = document.getElementById('spec-default-slides');
+  const specSlideTitle = document.getElementById('spec-slide-title');
+  const specSlideDesc = document.getElementById('spec-slide-desc');
+  const specCustomMsg = document.getElementById('spec-custom-msg');
+  const specBtnSendMsg = document.getElementById('spec-btn-send-msg');
+
   let accessCodesData = [];
   let studentsData = [];
+  let allUsersData = [];
   let liveActivityMap = new Map();
   let socket = null;
+
+  // Spectator Active State
+  let activeSpectatorRoom = null;
+  let spectatorDoc = null;
+  let spectatorMode = 'default';
+  let spectatorSlide = 1;
+  let spectatorTotal = 1;
+  let specAdminLaserActive = false;
+  let specStudentLaser = { x: 0.5, y: 0.5, active: false };
+  let specAdminLaser = { x: 0.5, y: 0.5, active: false };
+  let specPdfDoc = null;
+  let specCachedFileId = null;
 
   // 1. Verifikasi Autentikasi Admin
   async function verifyAdminAuth() {
@@ -63,6 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await loadDbStatus();
       await loadCodesAndFolders();
       await loadStudentsActivity();
+      await loadAllUsers();
       await loadActivityLogs();
       initAdminSocket();
     } catch (err) {
@@ -257,7 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (studentsData.length === 0) {
       studentActivityTbody.innerHTML = `
         <tr>
-          <td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">
+          <td colspan="8" style="text-align: center; color: #64748b; padding: 2rem;">
             Belum ada akun siswa yang terdaftar. Bagikan kode akses ke kelas Anda!
           </td>
         </tr>
@@ -283,6 +334,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const slideInfo = isOnline ? `Slide ${live.currentSlide || 1} / ${live.totalSlides || 7}` : '-';
       const roomCode = live.roomCode ? `<strong style="font-family:monospace; color:#38bdf8;">${live.roomCode}</strong>` : '-';
 
+      let actionBtn = `<span style="color:#64748b; font-size:0.8rem;">Menunggu Sesi</span>`;
+      if (isOnline && live.roomCode) {
+        actionBtn = `
+          <button class="btn-spectate-room" onclick="openSpectator('${live.roomCode}', '${escapeHtml(stu.username)}')" style="padding: 0.35rem 0.8rem; font-size: 0.78rem; background: linear-gradient(135deg, #0066ff, #00d4ff); color: #fff; font-weight: 700; border: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 0 12px rgba(0, 212, 255, 0.4); transition: all 0.2s;">
+            <span>👁️</span> Masuk / Pantau Room
+          </button>
+        `;
+      }
+
       tr.innerHTML = `
         <td><strong>${escapeHtml(stu.username)}</strong></td>
         <td><span style="font-size:0.8rem; color:#94a3b8;">${escapeHtml(stu.className || stu.classCode)}</span></td>
@@ -291,9 +351,535 @@ document.addEventListener('DOMContentLoaded', () => {
         <td>${slideInfo}</td>
         <td>${remoteBadge}</td>
         <td>${roomCode}</td>
+        <td>${actionBtn}</td>
       `;
 
       studentActivityTbody.appendChild(tr);
+    });
+  }
+
+  // ==========================================
+  // USER MANAGEMENT (LIHAT, EDIT PASSWORD, HAPUS AKUN)
+  // ==========================================
+
+  async function loadAllUsers() {
+    try {
+      const res = await fetch('/api/admin/users', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        allUsersData = data.data || [];
+        renderUsersTable();
+      }
+    } catch (err) {
+      console.error('Error loading users:', err);
+    }
+  }
+
+  function renderUsersTable() {
+    if (!usersTableTbody) return;
+    usersTableTbody.innerHTML = '';
+
+    if (allUsersData.length === 0) {
+      usersTableTbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">
+            Belum ada akun pengguna tersimpan di database.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    allUsersData.forEach((u, idx) => {
+      const tr = document.createElement('tr');
+      const d = new Date(u.createdAt);
+      const regDate = d.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
+
+      const roleBadge = u.role === 'admin'
+        ? `<span style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">👑 Admin</span>`
+        : `<span style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem;">🎓 Siswa</span>`;
+
+      const fileBadge = `<span style="color: ${u.fileCount > 0 ? '#10b981' : '#94a3b8'}; font-weight: 700;">📁 ${u.fileCount} Berkas</span>`;
+
+      let actionHtml = '';
+      if (u.role === 'admin') {
+        actionHtml = `<span style="color: #64748b; font-size: 0.8rem;">Akun Utama Admin</span>`;
+      } else {
+        actionHtml = `
+          <div style="display: flex; gap: 0.4rem; align-items: center;">
+            <button onclick="openEditPasswordModal('${escapeHtml(u.username)}')" style="background: rgba(0, 212, 255, 0.15); border: 1px solid rgba(0, 212, 255, 0.4); color: #00d4ff; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Ubah kata sandi siswa ini">
+              ✏️ Edit Password
+            </button>
+            <button onclick="deleteUserAccount('${escapeHtml(u.username)}')" style="background: rgba(255, 51, 102, 0.15); border: 1px solid rgba(255, 51, 102, 0.4); color: #ff3366; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Hapus akun siswa">
+              🗑️ Hapus
+            </button>
+          </div>
+        `;
+      }
+
+      tr.innerHTML = `
+        <td style="color: #94a3b8; font-size: 0.85rem;">${idx + 1}</td>
+        <td><strong>${escapeHtml(u.username)}</strong></td>
+        <td>${roleBadge}</td>
+        <td><span style="font-size: 0.85rem; color: #cbd5e1;">${escapeHtml(u.className || u.classCode || 'Umum')}</span></td>
+        <td>${fileBadge}</td>
+        <td style="font-size: 0.82rem; color: #94a3b8;">${regDate}</td>
+        <td>${actionHtml}</td>
+      `;
+
+      usersTableTbody.appendChild(tr);
+    });
+  }
+
+  // Open Edit Password Modal
+  window.openEditPasswordModal = function(username) {
+    editPwdUsername.value = username;
+    editPwdNew.value = '';
+    modalEditPassword.classList.remove('hidden');
+    editPwdNew.focus();
+  };
+
+  if (btnCloseEditPwd) {
+    btnCloseEditPwd.addEventListener('click', () => modalEditPassword.classList.add('hidden'));
+  }
+  if (btnCancelEditPwd) {
+    btnCancelEditPwd.addEventListener('click', () => modalEditPassword.classList.add('hidden'));
+  }
+
+  // Submit Edit Password
+  if (formEditPassword) {
+    formEditPassword.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = editPwdUsername.value;
+      const newPassword = editPwdNew.value;
+
+      if (!newPassword || newPassword.length < 6) {
+        alert('Password baru minimal 6 karakter!');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}/password`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ newPassword })
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert(`Kata sandi akun "${username}" berhasil diubah!`);
+          modalEditPassword.classList.add('hidden');
+          await loadActivityLogs();
+        } else {
+          alert(data.message || 'Gagal mengubah password');
+        }
+      } catch (err) {
+        alert('Terjadi kesalahan koneksi server.');
+      }
+    });
+  }
+
+  // Delete User Account
+  window.deleteUserAccount = async function(username) {
+    if (confirm(`PERINGATAN: Apakah Anda yakin ingin menghapus akun siswa "${username}" beserta seluruh riwayatnya?`)) {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert(`Akun "${username}" berhasil dihapus.`);
+          await loadAllUsers();
+          await loadStudentsActivity();
+          await loadCodesAndFolders();
+          await loadActivityLogs();
+        } else {
+          alert(data.message || 'Gagal menghapus pengguna.');
+        }
+      } catch (err) {
+        alert('Gagal menghapus akun pengguna.');
+      }
+    }
+  };
+
+  // Refresh Users Button
+  if (btnRefreshUsers) {
+    btnRefreshUsers.addEventListener('click', async () => {
+      btnRefreshUsers.textContent = '⏳ Menyegarkan...';
+      await loadAllUsers();
+      btnRefreshUsers.textContent = '🔄 Segarkan Pengguna';
+    });
+  }
+
+  // Manual File Cleanup Button (> 3 Hari)
+  if (btnCleanupFiles) {
+    btnCleanupFiles.addEventListener('click', async () => {
+      if (confirm('Jalankan pembersihan berkas tugas yang usianya sudah lebih dari 3 hari sekarang?')) {
+        btnCleanupFiles.textContent = '⏳ Membersihkan...';
+        try {
+          const res = await fetch('/api/admin/files/cleanup', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          });
+          const data = await res.json();
+          alert(data.message || 'Pembersihan berkas selesai.');
+          await loadAllUsers();
+          await loadActivityLogs();
+        } catch (err) {
+          alert('Gagal melakukan pembersihan berkas.');
+        } finally {
+          btnCleanupFiles.textContent = '🧹 Bersihkan File Kadaluarsa (> 3 Hari)';
+        }
+      }
+    });
+  }
+
+  // ==========================================
+  // LIVE SPECTATOR & CO-PRESENTER SUPERVISOR MODE
+  // ==========================================
+
+  const specCtx = specLaserCanvas ? specLaserCanvas.getContext('2d') : null;
+
+  function resizeSpectatorCanvas() {
+    if (!specLaserCanvas || !specLaserCanvas.parentElement) return;
+    specLaserCanvas.width = specLaserCanvas.parentElement.clientWidth;
+    specLaserCanvas.height = specLaserCanvas.parentElement.clientHeight;
+  }
+  window.addEventListener('resize', resizeSpectatorCanvas);
+
+  // Render Laser loop in Spectator window
+  function drawSpectatorLaser() {
+    if (!specCtx || !specLaserCanvas) return;
+    specCtx.clearRect(0, 0, specLaserCanvas.width, specLaserCanvas.height);
+
+    // 1. Draw Presenter's Laser (Cyan / Neon Blue)
+    if (specStudentLaser.active) {
+      const px = specStudentLaser.x * specLaserCanvas.width;
+      const py = specStudentLaser.y * specLaserCanvas.height;
+
+      // Glow
+      const grad = specCtx.createRadialGradient(px, py, 2, px, py, 24);
+      grad.addColorStop(0, 'rgba(0, 240, 255, 1)');
+      grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.4)');
+      grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      specCtx.fillStyle = grad;
+      specCtx.beginPath();
+      specCtx.arc(px, py, 24, 0, Math.PI * 2);
+      specCtx.fill();
+
+      // Dot
+      specCtx.fillStyle = '#ffffff';
+      specCtx.beginPath();
+      specCtx.arc(px, py, 4, 0, Math.PI * 2);
+      specCtx.fill();
+
+      // Label Presenter
+      specCtx.fillStyle = 'rgba(0, 212, 255, 0.9)';
+      specCtx.font = 'bold 11px JetBrains Mono, monospace';
+      specCtx.fillText('👨‍🎓 Presenter', px + 12, py - 6);
+    }
+
+    // 2. Draw Admin's Laser (Gold Crown / Yellow)
+    if (specAdminLaser.active) {
+      const ax = specAdminLaser.x * specLaserCanvas.width;
+      const ay = specAdminLaser.y * specLaserCanvas.height;
+
+      // Glow
+      const grad = specCtx.createRadialGradient(ax, ay, 2, ax, ay, 28);
+      grad.addColorStop(0, 'rgba(251, 191, 36, 1)');
+      grad.addColorStop(0.5, 'rgba(251, 191, 36, 0.45)');
+      grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      specCtx.fillStyle = grad;
+      specCtx.beginPath();
+      specCtx.arc(ax, ay, 28, 0, Math.PI * 2);
+      specCtx.fill();
+
+      // Dot
+      specCtx.fillStyle = '#ffffff';
+      specCtx.beginPath();
+      specCtx.arc(ax, ay, 5, 0, Math.PI * 2);
+      specCtx.fill();
+
+      // Label Admin
+      specCtx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+      specCtx.font = 'bold 11px JetBrains Mono, monospace';
+      specCtx.fillText('👑 Admin (TRICKSTER)', ax + 14, ay - 6);
+    }
+
+    requestAnimationFrame(drawSpectatorLaser);
+  }
+  requestAnimationFrame(drawSpectatorLaser);
+
+  // Buka Live Spectator Room
+  window.openSpectator = function(roomCode, username) {
+    if (!socket || !socket.connected) {
+      alert('Koneksi WebSockets ke server belum siap. Mohon tunggu...');
+      return;
+    }
+
+    activeSpectatorRoom = roomCode.toUpperCase().trim();
+    specRoomCode.textContent = activeSpectatorRoom;
+    specOwnerName.textContent = username;
+    specMaterialTitle.textContent = 'Menghubungkan ke sesi siswa...';
+
+    modalSpectator.classList.remove('hidden');
+    resizeSpectatorCanvas();
+
+    // Gabung sebagai penonton supervisor ke room siswa
+    socket.emit('admin_join_spectate', { roomCode: activeSpectatorRoom, authToken }, (res) => {
+      if (!res || !res.success) {
+        alert(res ? res.message : 'Gagal bergabung ke ruangan!');
+        closeSpectator();
+        return;
+      }
+
+      console.log('[SPECTATOR] Bergabung berhasil ke room:', activeSpectatorRoom, res);
+      const pres = res.presentation || {};
+      spectatorMode = pres.mode || 'default';
+      spectatorSlide = pres.currentSlide || (res.slideIndex + 1) || 1;
+      spectatorTotal = pres.totalSlides || 7;
+      specCurrentSlide.textContent = spectatorSlide;
+      specTotalSlides.textContent = spectatorTotal;
+      specMaterialTitle.textContent = pres.materialTitle || 'Slide Bawaan Siswa';
+
+      loadSpectatorContent(pres);
+    });
+  };
+
+  // Muat Konten Materi di Spectator View
+  async function loadSpectatorContent(pres) {
+    // Reset Views
+    specPdfContainer.style.display = 'none';
+    specDocxContainer.style.display = 'none';
+    specXlsxContainer.style.display = 'none';
+    specDefaultSlides.style.display = 'none';
+
+    if (pres.mode === 'pdf' && pres.fileId) {
+      specPdfContainer.style.display = 'flex';
+      await renderSpectatorPdf(pres.fileId, spectatorSlide);
+    } else if (pres.mode === 'docx' && pres.fileId) {
+      specDocxContainer.style.display = 'block';
+      await renderSpectatorDocx(pres.fileId);
+    } else if (pres.mode === 'xlsx' && pres.fileId) {
+      specXlsxContainer.style.display = 'block';
+      await renderSpectatorXlsx(pres.fileId);
+    } else {
+      // Default slides
+      specDefaultSlides.style.display = 'flex';
+      specSlideTitle.textContent = pres.materialTitle || `Slide Halaman #${spectatorSlide}`;
+      specSlideDesc.textContent = `Mahasiswa sedang menampilkan materi presentasi aktif di slide ${spectatorSlide} dari ${spectatorTotal}.`;
+    }
+  }
+
+  // Render PDF untuk Spectator
+  async function renderSpectatorPdf(fileId, pageNum) {
+    try {
+      if (specCachedFileId !== fileId || !specPdfDoc) {
+        specMaterialTitle.textContent = 'Memuat berkas PDF...';
+        const res = await fetch(`/api/files/raw/${fileId}`);
+        const buffer = await res.arrayBuffer();
+        specPdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+        specCachedFileId = fileId;
+        spectatorTotal = specPdfDoc.numPages;
+        specTotalSlides.textContent = spectatorTotal;
+      }
+
+      const page = await specPdfDoc.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 1.5 });
+      specPdfCanvas.width = viewport.width;
+      specPdfCanvas.height = viewport.height;
+      const ctx = specPdfCanvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      specMaterialTitle.textContent = 'Dokumen PDF Presentasi Siswa';
+    } catch (err) {
+      console.warn('Spectator PDF error:', err);
+    }
+  }
+
+  // Render DOCX untuk Spectator
+  async function renderSpectatorDocx(fileId) {
+    try {
+      specMaterialTitle.textContent = 'Memuat dokumen Word (DOCX)...';
+      const res = await fetch(`/api/files/raw/${fileId}`);
+      const buffer = await res.arrayBuffer();
+      specDocxWrapper.innerHTML = '';
+      if (window.docx) {
+        await docx.renderAsync(buffer, specDocxWrapper, null, { className: 'docx-preview', inWrapper: true });
+      }
+      specMaterialTitle.textContent = 'Dokumen Word (DOCX)';
+    } catch (err) {
+      console.warn('Spectator DOCX error:', err);
+    }
+  }
+
+  // Render XLSX untuk Spectator
+  async function renderSpectatorXlsx(fileId) {
+    try {
+      specMaterialTitle.textContent = 'Memuat spreadsheet Excel (XLSX)...';
+      const res = await fetch(`/api/files/raw/${fileId}`);
+      const buffer = await res.arrayBuffer();
+      if (window.XLSX) {
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        specXlsxTabs.innerHTML = '';
+        specXlsxContent.innerHTML = '';
+
+        workbook.SheetNames.forEach((name, idx) => {
+          const tabBtn = document.createElement('button');
+          tabBtn.textContent = name;
+          tabBtn.style.cssText = `background: ${idx === 0 ? '#0066ff' : 'rgba(255,255,255,0.08)'}; color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;`;
+          tabBtn.onclick = () => {
+            Array.from(specXlsxTabs.children).forEach(c => c.style.background = 'rgba(255,255,255,0.08)');
+            tabBtn.style.background = '#0066ff';
+            const html = XLSX.utils.sheet_to_html(workbook.Sheets[name]);
+            specXlsxContent.innerHTML = html;
+          };
+          specXlsxTabs.appendChild(tabBtn);
+        });
+
+        const initialHtml = XLSX.utils.sheet_to_html(workbook.Sheets[workbook.SheetNames[0]]);
+        specXlsxContent.innerHTML = initialHtml;
+      }
+      specMaterialTitle.textContent = 'Berkas Excel (XLSX)';
+    } catch (err) {
+      console.warn('Spectator XLSX error:', err);
+    }
+  }
+
+  // Tutup Spectator Window
+  function closeSpectator() {
+    modalSpectator.classList.add('hidden');
+    activeSpectatorRoom = null;
+    specAdminLaserActive = false;
+    specPointerHitbox.style.display = 'none';
+    specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (OFF)';
+    specBtnLaser.style.background = 'rgba(245, 158, 11, 0.15)';
+    specAdminLaser.active = false;
+    specStudentLaser.active = false;
+  }
+
+  if (btnCloseSpectator) {
+    btnCloseSpectator.addEventListener('click', closeSpectator);
+  }
+
+  // Admin Slide Navigation (Next / Prev)
+  if (specBtnNext) {
+    specBtnNext.addEventListener('click', () => {
+      if (!activeSpectatorRoom) return;
+      socket.emit('admin_slide_action', { roomCode: activeSpectatorRoom, action: 'next' });
+    });
+  }
+
+  if (specBtnPrev) {
+    specBtnPrev.addEventListener('click', () => {
+      if (!activeSpectatorRoom) return;
+      socket.emit('admin_slide_action', { roomCode: activeSpectatorRoom, action: 'prev' });
+    });
+  }
+
+  // Admin Laser Pointer Toggle
+  if (specBtnLaser) {
+    specBtnLaser.addEventListener('click', () => {
+      specAdminLaserActive = !specAdminLaserActive;
+      if (specAdminLaserActive) {
+        specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (AKTIF)';
+        specBtnLaser.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
+        specBtnLaser.style.color = '#fff';
+        specPointerHitbox.style.display = 'block';
+      } else {
+        specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (OFF)';
+        specBtnLaser.style.background = 'rgba(245, 158, 11, 0.15)';
+        specBtnLaser.style.color = '#f59e0b';
+        specPointerHitbox.style.display = 'none';
+        specAdminLaser.active = false;
+        if (activeSpectatorRoom) {
+          socket.emit('admin_pointer_move', { roomCode: activeSpectatorRoom, x: 0.5, y: 0.5, active: false });
+        }
+      }
+    });
+  }
+
+  // Pointer Movement by Admin on Hitbox
+  if (specPointerHitbox) {
+    specPointerHitbox.addEventListener('mousemove', (e) => {
+      if (!specAdminLaserActive || !activeSpectatorRoom) return;
+      const rect = specPointerHitbox.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+      specAdminLaser.x = x;
+      specAdminLaser.y = y;
+      specAdminLaser.active = true;
+
+      socket.emit('admin_pointer_move', {
+        roomCode: activeSpectatorRoom,
+        x,
+        y,
+        active: true
+      });
+    });
+
+    specPointerHitbox.addEventListener('mouseleave', () => {
+      if (!specAdminLaserActive || !activeSpectatorRoom) return;
+      specAdminLaser.active = false;
+      socket.emit('admin_pointer_move', {
+        roomCode: activeSpectatorRoom,
+        x: 0.5,
+        y: 0.5,
+        active: false
+      });
+    });
+  }
+
+  // Quick Reaction Buttons Click Handler
+  document.querySelectorAll('.spec-reaction-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!activeSpectatorRoom) return;
+      const type = btn.getAttribute('data-reaction');
+      const text = btn.getAttribute('data-text');
+      socket.emit('admin_send_reaction', {
+        roomCode: activeSpectatorRoom,
+        type,
+        message: text
+      });
+      // Flash effect on button
+      btn.style.transform = 'scale(0.92)';
+      setTimeout(() => btn.style.transform = 'scale(1)', 150);
+    });
+  });
+
+  // Custom Message Sending to Presenter Screen
+  function sendCustomMessageToPresenter() {
+    if (!activeSpectatorRoom || !specCustomMsg) return;
+    const msg = specCustomMsg.value.trim();
+    if (!msg) return;
+
+    socket.emit('admin_send_reaction', {
+      roomCode: activeSpectatorRoom,
+      type: 'custom',
+      message: `💬 Pesan Admin: ${msg}`
+    });
+
+    specCustomMsg.value = '';
+    alert('Pesan berhasil ditampilkan di layar proyektor presentasi siswa!');
+  }
+
+  if (specBtnSendMsg) {
+    specBtnSendMsg.addEventListener('click', sendCustomMessageToPresenter);
+  }
+  if (specCustomMsg) {
+    specCustomMsg.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        sendCustomMessageToPresenter();
+      }
     });
   }
 
@@ -337,6 +923,60 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         renderStudentActivityTable();
         updateStats();
+      }
+    });
+
+    // Menerima perpindahan slide saat sedang menonton di Spectator
+    socket.on('sync_slide', (data) => {
+      if (activeSpectatorRoom) {
+        spectatorSlide = (data.current || 0) + 1;
+        spectatorTotal = data.total || spectatorTotal;
+        specCurrentSlide.textContent = spectatorSlide;
+        specTotalSlides.textContent = spectatorTotal;
+
+        if (spectatorMode === 'pdf' && specCachedFileId) {
+          renderSpectatorPdf(specCachedFileId, spectatorSlide);
+        } else if (spectatorMode === 'default') {
+          specSlideTitle.textContent = `Slide Halaman #${spectatorSlide}`;
+          specSlideDesc.textContent = `Mahasiswa sedang menampilkan materi presentasi aktif di slide ${spectatorSlide} dari ${spectatorTotal}.`;
+        }
+      }
+    });
+
+    // Menerima sinkronisasi pergantian materi presentasi siswa
+    socket.on('spectator_presentation_sync', (pres) => {
+      if (activeSpectatorRoom && pres) {
+        spectatorMode = pres.mode || 'default';
+        spectatorSlide = pres.currentSlide || 1;
+        spectatorTotal = pres.totalSlides || spectatorTotal;
+        specCurrentSlide.textContent = spectatorSlide;
+        specTotalSlides.textContent = spectatorTotal;
+        specMaterialTitle.textContent = pres.materialTitle || 'Slide Materi Presentasi';
+        loadSpectatorContent(pres);
+      }
+    });
+
+    // Menerima posisi laser pointer siswa saat sedang menonton
+    socket.on('pointer_move', (data) => {
+      if (activeSpectatorRoom && data) {
+        specStudentLaser.x = data.x;
+        specStudentLaser.y = data.y;
+        specStudentLaser.active = true;
+      }
+    });
+
+    socket.on('pointer_toggle', (data) => {
+      if (activeSpectatorRoom && data) {
+        specStudentLaser.active = !!data.active;
+      }
+    });
+
+    // Jika host siswa keluar dari room
+    socket.on('host_disconnected', () => {
+      if (activeSpectatorRoom) {
+        alert('Presenter telah mengakhiri sesi presentasi atau menutup ruangan.');
+        closeSpectator();
+        loadStudentsActivity();
       }
     });
   }

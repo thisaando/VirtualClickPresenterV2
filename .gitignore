@@ -16,3 +16,5 @@ desktop.ini
 
 # Local Database & Activity Logs
 activity_logs.json
+assignments.json
+uploads/

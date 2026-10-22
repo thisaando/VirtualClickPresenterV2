@@ -6,5 +6,13 @@
     "role": "admin",
     "classCode": null,
     "createdAt": "2026-10-21T04:33:39.587Z"
+  },
+  "hastin": {
+    "username": "HASTIN",
+    "salt": "2e972a064668dc00ad66a86c6d8cf66a",
+    "hash": "599a68416063d217f4358378958205db0b7db49e7a964bc413c88e5355fed4bd074e46db8037f284f0ba72de9a576adebf7257bbca92933bae75300ef36d1191",
+    "role": "student",
+    "classCode": "KELAS-32-DEMO",
+    "createdAt": "2026-10-22T06:46:37.653Z"
   }
 }

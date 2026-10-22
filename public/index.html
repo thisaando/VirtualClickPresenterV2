@@ -98,11 +98,37 @@
   <main id="presentation-viewport">
 
     <!-- Drop Zone for PDF / Slides -->
-    <div id="drop-zone-overlay">📄 Lepaskan File Presentasi PDF Anda di Sini</div>
+    <div id="drop-zone-overlay">📄 Lepaskan File Presentasi (PDF / PPTX / Word / Excel) di Sini</div>
 
     <!-- PDF Presentation Canvas Container -->
     <div id="pdf-container">
       <canvas id="pdf-canvas"></canvas>
+    </div>
+
+    <!-- Word DOCX Presentation Container -->
+    <div id="docx-container" style="display: none; width: 100%; height: 100%; overflow-y: auto; background: #ffffff; color: #1e293b; padding: 3rem 4rem; z-index: 10;">
+      <div id="docx-wrapper" style="max-width: 900px; margin: 0 auto; box-shadow: 0 10px 40px rgba(0,0,0,0.15); padding: 2.5rem; border-radius: 8px; background: #fff;"></div>
+    </div>
+
+    <!-- Excel XLSX Presentation Container -->
+    <div id="xlsx-container" style="display: none; width: 100%; height: 100%; overflow: auto; background: #070d1e; padding: 2rem; z-index: 10;">
+      <div id="xlsx-sheet-tabs" style="display: flex; gap: 0.6rem; margin-bottom: 1.25rem; border-bottom: 1px solid rgba(0, 212, 255, 0.25); padding-bottom: 0.75rem;"></div>
+      <div id="xlsx-table-wrapper" style="overflow: auto; border: 1px solid rgba(0, 212, 255, 0.25); border-radius: 10px; background: #0b142c; padding: 1.5rem;"></div>
+    </div>
+
+    <!-- Admin Live Reaction / Feedback Overlay Banner -->
+    <div id="admin-reaction-banner" class="admin-reaction-banner" style="display: none; position: fixed; top: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 9999; background: rgba(10, 18, 36, 0.95); border: 2px solid #00d4ff; box-shadow: 0 0 35px rgba(0, 212, 255, 0.5), 0 10px 30px rgba(0,0,0,0.8); border-radius: 14px; padding: 1rem 1.75rem; max-width: 90vw; backdrop-filter: blur(20px); animation: neonPulse 2s infinite;">
+      <div style="display: flex; align-items: center; gap: 1rem;">
+        <span id="reaction-icon" style="font-size: 2.2rem; filter: drop-shadow(0 0 10px #00d4ff);">👑</span>
+        <div>
+          <div style="font-size: 0.75rem; font-weight: 800; color: #00d4ff; letter-spacing: 1px; text-transform: uppercase;">
+            SUPERVISOR FEEDBACK • ADMIN TRICKSTER
+          </div>
+          <div id="reaction-msg" style="font-size: 1.15rem; font-weight: 700; color: #ffffff; margin-top: 0.2rem;">
+            Pesan...
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Google Slides / Iframe Container -->
@@ -297,8 +323,9 @@
         <span id="current-slide">1</span> / <span id="total-slides">7</span>
       </div>
       <div class="hud-actions">
-        <input type="file" id="pdf-file-input" accept=".pdf" style="display:none">
-        <button class="btn-hud" id="btn-open-pdf" title="Buka File PDF / Materi Presentasi Sendiri">📂 Buka PDF</button>
+        <input type="file" id="pdf-file-input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" style="display:none">
+        <button class="btn-hud" id="btn-my-files" title="Penyimpanan Berkas Tugas Saya (Auto-Hapus 3 Hari)">📁 Tugas Saya</button>
+        <button class="btn-hud" id="btn-open-pdf" title="Buka File Materi (PDF, PPTX, Word, Excel)">📂 Buka File</button>
         <button class="btn-hud" id="btn-open-gslides" title="Sematkan Google Slides Link">🌐 Google Slides</button>
         <button class="btn-hud" id="btn-default-slides" style="display:none;" title="Kembali ke Slide Bawaan">↩ Slide Awal</button>
         <button class="btn-hud" id="btn-zen" title="Layar Bersih Tanpa Tampilan Website (Tekan H)">📺 Bersihkan Layar</button>
@@ -381,7 +408,68 @@
     </div>
   </div>
 
+  <!-- Modal: Penyimpanan Berkas Tugas Presentasi Siswa (Auto-Hapus 3 Hari) -->
+  <div class="modal-overlay hidden" id="modal-my-files">
+    <div class="modal-content" style="max-width: 800px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📁</span> Berkas Tugas Presentasi Saya
+        </div>
+        <button class="btn-close-modal" id="btn-close-my-files">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div style="background: rgba(0, 212, 255, 0.08); border: 1px solid rgba(0, 212, 255, 0.3); border-radius: 10px; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #cbd5e1; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <strong>🛡️ Kebijakan Privasi & Kapasitas Server:</strong><br>
+            Berkas tugas yang Anda unggah akan tersimpan aman dan <strong>otomatis terhapus setelah 3 hari (72 jam)</strong>.
+          </div>
+          <span style="font-size: 1.6rem; margin-left: 1rem;">⏳</span>
+        </div>
+
+        <!-- Form Unggah Berkas Baru -->
+        <div class="upload-assignment-box" style="border: 2px dashed rgba(0, 212, 255, 0.4); border-radius: 12px; padding: 1.5rem; text-align: center; background: rgba(10, 18, 36, 0.6); margin-bottom: 1.5rem;">
+          <input type="file" id="assignment-file-input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" style="display: none;">
+          <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">📤</div>
+          <h4 style="color: #f8fafc; margin-bottom: 0.4rem; font-size: 1.05rem;">Unggah Materi Tugas Presentasi Baru</h4>
+          <p style="color: #94a3b8; font-size: 0.82rem; margin-bottom: 1rem;">Mendukung: <strong>PDF, PPTX (PowerPoint), DOCX (Word), XLSX (Excel)</strong> • Maksimal 50MB</p>
+          <button type="button" class="btn-role-action btn-host" id="btn-trigger-upload" style="padding: 0.6rem 1.4rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem; width: auto; margin: 0 auto;">
+            <span>➕</span> Pilih Berkas dari Laptop
+          </button>
+          <div id="upload-status" style="margin-top: 0.75rem; font-size: 0.85rem; font-weight: 700; color: #00d4ff; display: none;"></div>
+        </div>
+
+        <!-- Tabel Daftar Berkas Tugas Tersimpan -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+          <h4 style="color: #f8fafc; font-size: 0.95rem;">📋 Berkas Tersimpan di Akun Anda:</h4>
+          <button id="btn-refresh-my-files" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #38bdf8; padding: 0.3rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">🔄 Segarkan</button>
+        </div>
+
+        <div style="max-height: 280px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <thead>
+              <tr style="background: rgba(15, 23, 42, 0.9); border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left;">
+                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Format</th>
+                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Nama Berkas</th>
+                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Ukuran</th>
+                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Sisa Waktu</th>
+                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="my-files-tbody">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.1/dist/docx-preview.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/host.js"></script>
 </body>

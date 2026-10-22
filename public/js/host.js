@@ -50,6 +50,26 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnOpenGslides = document.getElementById('btn-open-gslides');
   const btnDefaultSlides = document.getElementById('btn-default-slides');
   const btnZen = document.getElementById('btn-zen');
+  const btnMyFiles = document.getElementById('btn-my-files');
+
+  // Multi-Format Presentation DOM Elements
+  const docxContainer = document.getElementById('docx-container');
+  const docxWrapper = document.getElementById('docx-wrapper');
+  const xlsxContainer = document.getElementById('xlsx-container');
+  const xlsxSheetTabs = document.getElementById('xlsx-sheet-tabs');
+  const xlsxTableWrapper = document.getElementById('xlsx-table-wrapper');
+  const adminReactionBanner = document.getElementById('admin-reaction-banner');
+  const reactionIcon = document.getElementById('reaction-icon');
+  const reactionMsg = document.getElementById('reaction-msg');
+
+  // Personal Task Storage DOM Elements
+  const modalMyFiles = document.getElementById('modal-my-files');
+  const btnCloseMyFiles = document.getElementById('btn-close-my-files');
+  const btnTriggerUpload = document.getElementById('btn-trigger-upload');
+  const assignmentFileInput = document.getElementById('assignment-file-input');
+  const uploadStatus = document.getElementById('upload-status');
+  const btnRefreshMyFiles = document.getElementById('btn-refresh-my-files');
+  const myFilesTbody = document.getElementById('my-files-tbody');
 
   // Role Picker DOM Elements
   const modalRolePicker = document.getElementById('modal-role-picker');
@@ -73,11 +93,25 @@ document.addEventListener('DOMContentLoaded', () => {
   let socket = null;
 
   // Presentation State
-  let presentationMode = 'default'; // 'default' | 'pdf' | 'gslides'
+  let presentationMode = 'default'; // 'default' | 'pdf' | 'gslides' | 'docx' | 'xlsx' | 'pptx'
   let currentSlideIndex = 0;
   let defaultTotalSlides = slides.length;
   let totalSlides = defaultTotalSlides;
   totalSlidesEl.textContent = totalSlides;
+
+  // Multi-format & Storage State
+  let currentPresentationFileId = null;
+  let originalDefaultSlidesHtml = slidesDeck ? slidesDeck.innerHTML : '';
+  let xlsxWorkbook = null;
+  let currentXlsxSheetIdx = 0;
+  let reactionBannerTimer = null;
+
+  // Admin Pointer State (Gold Crown Laser)
+  let adminPointer = {
+    x: 0.5,
+    y: 0.5,
+    active: false
+  };
 
   // Clean Screen / Zen Mode State
   let isZenMode = false;
@@ -175,13 +209,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================
   // Slide Navigation Functions
   // ==========================================
-  function notifyPresentationActivity(extraTitle) {
+  function notifyPresentationActivity(extraTitle, extraFileId, extraFileType) {
     if (socket && roomCode) {
+      const activeFid = extraFileId || currentPresentationFileId || null;
       socket.emit('update_presentation_activity', {
         mode: presentationMode,
         currentSlide: currentSlideIndex + 1,
         totalSlides: totalSlides,
-        materialTitle: extraTitle || (presentationMode === 'pdf' ? 'Dokumen PDF Presentasi' : (presentationMode === 'gslides' ? 'Google Slides Embedded' : 'VirtualClicker Interactive Slides'))
+        materialTitle: extraTitle || (presentationMode === 'pdf' ? 'Dokumen PDF Presentasi' : (presentationMode === 'docx' ? 'Dokumen Word (DOCX)' : (presentationMode === 'xlsx' ? 'Spreadsheet Excel (XLSX)' : (presentationMode === 'pptx' ? 'PowerPoint Presentation (PPTX)' : (presentationMode === 'gslides' ? 'Google Slides Embedded' : 'VirtualClicker Interactive Slides'))))),
+        fileId: activeFid,
+        fileUrl: activeFid ? `/api/files/raw/${activeFid}` : null,
+        fileType: extraFileType || presentationMode
       });
     }
   }
@@ -193,12 +231,15 @@ document.addEventListener('DOMContentLoaded', () => {
     currentSlideIndex = index;
     currentSlideEl.textContent = index + 1;
 
-    if (presentationMode === 'default') {
-      slides.forEach((s, idx) => {
+    if (presentationMode === 'default' || presentationMode === 'pptx') {
+      const currentDeckSlides = slidesDeck.querySelectorAll('.slide');
+      currentDeckSlides.forEach((s, idx) => {
         s.classList.toggle('active', idx === index);
       });
     } else if (presentationMode === 'pdf') {
       renderPdfPage(index + 1);
+    } else if (presentationMode === 'xlsx') {
+      renderXlsxSheet(index);
     }
 
     if (socket && roomCode) {
@@ -233,11 +274,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================
-  // High-DPI PDF Presentation Rendering
+  // MULTI-FORMAT DOCUMENT ENGINES (PDF, PPTX, DOCX, XLSX)
   // ==========================================
-  async function loadPdfData(data, fileName) {
+
+  // 1. PDF Presentation Rendering
+  async function loadPdfData(data, fileName, fileId) {
     try {
       showToast('⏳ Memuat file PDF presentasi...');
+      currentPresentationFileId = fileId || null;
       const loadingTask = pdfjsLib.getDocument(data);
       pdfDoc = await loadingTask.promise;
       
@@ -248,14 +292,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // Switch tampilan ke full view
       slidesDeck.style.display = 'none';
       iframeContainer.style.display = 'none';
+      docxContainer.style.display = 'none';
+      xlsxContainer.style.display = 'none';
       pdfContainer.style.display = 'flex';
       btnDefaultSlides.style.display = 'inline-flex';
 
-      // Aktifkan otomatis Zen Mode / Bersihkan Layar dari elemen website yang mengganggu!
       setZenMode(true);
       showToast(`✅ PDF Dimuat: ${totalSlides} Halaman. Layar bersih aktif!`);
       updateSlide(0);
-      notifyPresentationActivity(fileName ? `PDF: ${fileName}` : 'Dokumen PDF Presentasi');
+      notifyPresentationActivity(fileName ? `PDF: ${fileName}` : 'Dokumen PDF Presentasi', fileId, 'pdf');
     } catch (err) {
       console.error('Error loading PDF:', err);
       showToast('❌ Gagal membaca file PDF.');
@@ -272,31 +317,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const page = await pdfDoc.getPage(num);
-      
-      // 1. Dapatkan ukuran unscaled asli halaman PDF
       const unscaledViewport = page.getViewport({ scale: 1.0 });
 
-      // 2. Hitung ukuran tampilan di layar penuh (CSS Pixels)
       const maxCssWidth = window.innerWidth * 0.98;
       const maxCssHeight = window.innerHeight * 0.96;
       const cssScale = Math.min(maxCssWidth / unscaledViewport.width, maxCssHeight / unscaledViewport.height);
 
-      // 3. High-DPI Supersampling (2.5x untuk crystal-clear vector text!)
       const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
       const renderScale = cssScale * dpr;
       const viewport = page.getViewport({ scale: renderScale });
 
-      // 4. Set resolusi internal canvas super-HD
       pdfCanvas.width = Math.floor(viewport.width);
       pdfCanvas.height = Math.floor(viewport.height);
 
-      // 5. Kunci ukuran tampilan CSS (GPU downsampling membuat teks super tajam)
       const cssWidth = Math.floor(viewport.width / dpr);
       const cssHeight = Math.floor(viewport.height / dpr);
       pdfCanvas.style.width = `${cssWidth}px`;
       pdfCanvas.style.height = `${cssHeight}px`;
 
-      // 6. Konfigurasi rendering berkualitas tinggi
       if (pdfCtx) {
         pdfCtx.imageSmoothingEnabled = true;
         pdfCtx.imageSmoothingQuality = 'high';
@@ -321,25 +359,246 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // File Input Handler
+  // 2. Word (DOCX) Presentation Rendering
+  async function loadDocxData(buffer, fileName, fileId) {
+    try {
+      showToast('⏳ Memuat dokumen Word (DOCX)...');
+      presentationMode = 'docx';
+      currentPresentationFileId = fileId || null;
+      totalSlides = 1;
+      totalSlidesEl.textContent = totalSlides;
+
+      slidesDeck.style.display = 'none';
+      iframeContainer.style.display = 'none';
+      pdfContainer.style.display = 'none';
+      xlsxContainer.style.display = 'none';
+      docxContainer.style.display = 'block';
+      btnDefaultSlides.style.display = 'inline-flex';
+
+      docxWrapper.innerHTML = '';
+      if (window.docx) {
+        await docx.renderAsync(buffer, docxWrapper, null, {
+          className: 'docx-preview',
+          inWrapper: true
+        });
+      }
+
+      setZenMode(true);
+      showToast(`✅ Dokumen Word Dimuat: ${fileName}`);
+      updateSlide(0);
+      notifyPresentationActivity(`Word: ${fileName}`, fileId, 'docx');
+    } catch (err) {
+      console.error('Error loading DOCX:', err);
+      showToast('❌ Gagal memuat file Word (DOCX).');
+    }
+  }
+
+  // 3. Excel (XLSX) Presentation Rendering
+  async function loadXlsxData(buffer, fileName, fileId) {
+    try {
+      showToast('⏳ Memuat spreadsheet Excel (XLSX)...');
+      presentationMode = 'xlsx';
+      currentPresentationFileId = fileId || null;
+
+      if (!window.XLSX) {
+        throw new Error('SheetJS library tidak ditemukan');
+      }
+
+      xlsxWorkbook = XLSX.read(buffer, { type: 'array' });
+      const sheetNames = xlsxWorkbook.SheetNames;
+      totalSlides = sheetNames.length || 1;
+      totalSlidesEl.textContent = totalSlides;
+
+      slidesDeck.style.display = 'none';
+      iframeContainer.style.display = 'none';
+      pdfContainer.style.display = 'none';
+      docxContainer.style.display = 'none';
+      xlsxContainer.style.display = 'block';
+      btnDefaultSlides.style.display = 'inline-flex';
+
+      renderXlsxTabs(sheetNames);
+      renderXlsxSheet(0);
+
+      setZenMode(true);
+      showToast(`✅ Berkas Excel Dimuat: ${sheetNames.length} Lembar Kerja.`);
+      updateSlide(0);
+      notifyPresentationActivity(`Excel: ${fileName}`, fileId, 'xlsx');
+    } catch (err) {
+      console.error('Error loading XLSX:', err);
+      showToast('❌ Gagal memuat file Excel.');
+    }
+  }
+
+  function renderXlsxTabs(names) {
+    xlsxSheetTabs.innerHTML = '';
+    names.forEach((name, idx) => {
+      const tabBtn = document.createElement('button');
+      tabBtn.textContent = name;
+      tabBtn.className = 'btn-hud';
+      tabBtn.style.padding = '0.35rem 0.85rem';
+      tabBtn.style.fontSize = '0.82rem';
+      tabBtn.style.background = idx === currentXlsxSheetIdx ? '#0066ff' : 'rgba(255,255,255,0.08)';
+      tabBtn.addEventListener('click', () => {
+        renderXlsxSheet(idx);
+        updateSlide(idx);
+      });
+      xlsxSheetTabs.appendChild(tabBtn);
+    });
+  }
+
+  function renderXlsxSheet(idx) {
+    if (!xlsxWorkbook || !xlsxWorkbook.SheetNames[idx]) return;
+    currentXlsxSheetIdx = idx;
+    const name = xlsxWorkbook.SheetNames[idx];
+    const sheet = xlsxWorkbook.Sheets[name];
+    const html = XLSX.utils.sheet_to_html(sheet);
+    xlsxTableWrapper.innerHTML = html;
+
+    Array.from(xlsxSheetTabs.children).forEach((tab, i) => {
+      tab.style.background = i === idx ? '#0066ff' : 'rgba(255,255,255,0.08)';
+    });
+  }
+
+  // 4. PowerPoint (PPTX) Presentation Rendering via JSZip
+  async function loadPptxData(buffer, fileName, fileId) {
+    try {
+      showToast('⏳ Membaca slide presentasi PowerPoint (PPTX)...');
+      presentationMode = 'pptx';
+      currentPresentationFileId = fileId || null;
+
+      if (!window.JSZip) {
+        throw new Error('JSZip library tidak ditemukan');
+      }
+
+      const zip = await JSZip.loadAsync(buffer);
+      const slideFiles = [];
+      zip.forEach((relPath) => {
+        const match = relPath.match(/^ppt\/slides\/slide([0-9]+)\.xml$/i);
+        if (match) {
+          slideFiles.push({ index: parseInt(match[1], 10), path: relPath });
+        }
+      });
+
+      slideFiles.sort((a, b) => a.index - b.index);
+
+      if (slideFiles.length === 0) {
+        throw new Error('Tidak ada slide terdeteksi di dalam file PPTX');
+      }
+
+      slidesDeck.innerHTML = '';
+      for (let i = 0; i < slideFiles.length; i++) {
+        const xmlStr = await zip.file(slideFiles[i].path).async('string');
+        const textMatches = xmlStr.match(/<a:t[^>]*>(.*?)<\/a:t>/g) || [];
+        const texts = textMatches.map(t => t.replace(/<[^>]+>/g, '').trim()).filter(Boolean);
+
+        const title = texts.length > 0 ? texts[0] : `Slide Presentasi #${i + 1}`;
+        const bodyTexts = texts.slice(1);
+
+        const slideArticle = document.createElement('article');
+        slideArticle.className = `slide ${i === 0 ? 'active' : ''}`;
+        slideArticle.setAttribute('data-slide', i + 1);
+
+        let bodyHtml = '';
+        if (bodyTexts.length > 0) {
+          bodyHtml = '<ul style="text-align: left; max-width: 820px; margin: 1.5rem auto; font-size: 1.25rem; line-height: 1.8; color: #cbd5e1;">';
+          bodyTexts.slice(0, 8).forEach(txt => {
+            bodyHtml += `<li style="margin-bottom: 0.5rem;">${escapeHtml(txt)}</li>`;
+          });
+          bodyHtml += '</ul>';
+        } else {
+          bodyHtml = '<p style="color: #94a3b8; font-size: 1.15rem; margin-top: 1rem;">Materi Slide PowerPoint Terdeteksi</p>';
+        }
+
+        slideArticle.innerHTML = `
+          <div class="slide-badge">📊 PowerPoint Presentation • Slide ${i + 1} / ${slideFiles.length}</div>
+          <h2 style="font-size: 2.2rem; margin-top: 1rem; color: #00d4ff;">${escapeHtml(title)}</h2>
+          ${bodyHtml}
+        `;
+        slidesDeck.appendChild(slideArticle);
+      }
+
+      totalSlides = slideFiles.length;
+      totalSlidesEl.textContent = totalSlides;
+
+      slidesDeck.style.display = 'flex';
+      iframeContainer.style.display = 'none';
+      pdfContainer.style.display = 'none';
+      docxContainer.style.display = 'none';
+      xlsxContainer.style.display = 'none';
+      btnDefaultSlides.style.display = 'inline-flex';
+
+      setZenMode(true);
+      showToast(`✅ PowerPoint Dimuat: ${totalSlides} Slide Presentasi.`);
+      updateSlide(0);
+      notifyPresentationActivity(`PowerPoint: ${fileName}`, fileId, 'pptx');
+    } catch (err) {
+      console.error('Error loading PPTX:', err);
+      showToast('❌ Gagal memuat file PPTX: ' + err.message);
+    }
+  }
+
+  // Unified File Router: Mendeteksi format berkas dan mengarahkan ke engine yang tepat
+  function handlePresentationFile(file, optionalFileId) {
+    if (!file) return;
+    const name = file.name.toLowerCase();
+    const reader = new FileReader();
+
+    reader.onload = function() {
+      const buffer = this.result;
+      if (name.endsWith('.pdf')) {
+        loadPdfData(new Uint8Array(buffer), file.name, optionalFileId);
+      } else if (name.endsWith('.docx') || name.endsWith('.doc')) {
+        loadDocxData(buffer, file.name, optionalFileId);
+      } else if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+        loadXlsxData(buffer, file.name, optionalFileId);
+      } else if (name.endsWith('.pptx') || name.endsWith('.ppt')) {
+        loadPptxData(buffer, file.name, optionalFileId);
+      } else {
+        showToast('Format file tidak didukung! Format yang didukung: PDF, PPTX, DOCX, XLSX.');
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  }
+
+  // Tombol Buka File di HUD Bottom Bar
   btnOpenPdf.addEventListener('click', () => {
     pdfFileInput.click();
   });
 
   pdfFileInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
-    if (file && file.type === 'application/pdf') {
-      const fileName = file.name;
-      const fileReader = new FileReader();
-      fileReader.onload = function() {
-        const typedArray = new Uint8Array(this.result);
-        loadPdfData(typedArray, fileName);
-      };
-      fileReader.readAsArrayBuffer(file);
+    if (file) {
+      handlePresentationFile(file);
     }
   });
 
-  // Drag and Drop PDF onto Browser Window
+  // Tombol Kembali ke Slide Awal Bawaan
+  btnDefaultSlides.addEventListener('click', () => {
+    presentationMode = 'default';
+    currentPresentationFileId = null;
+    
+    // Kembalikan slide awal jika sebelumnya di-replace oleh PPTX
+    if (originalDefaultSlidesHtml) {
+      slidesDeck.innerHTML = originalDefaultSlidesHtml;
+    }
+    totalSlides = defaultTotalSlides;
+    totalSlidesEl.textContent = totalSlides;
+
+    pdfContainer.style.display = 'none';
+    docxContainer.style.display = 'none';
+    xlsxContainer.style.display = 'none';
+    iframeContainer.style.display = 'none';
+    slidesDeck.style.display = 'flex';
+    btnDefaultSlides.style.display = 'none';
+
+    setZenMode(false);
+    updateSlide(0);
+    notifyPresentationActivity('Slide Bawaan VirtualClicker');
+    showToast('↩ Kembali ke slide bawaan VirtualClicker');
+  });
+
+  // Drag and Drop Berkas Presentasi ke Layar Browser
   window.addEventListener('dragover', (e) => {
     e.preventDefault();
     dropZoneOverlay.classList.add('active');
@@ -357,19 +616,223 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const file = e.dataTransfer.files[0];
-      if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
-        const fileName = file.name;
-        const fileReader = new FileReader();
-        fileReader.onload = function() {
-          const typedArray = new Uint8Array(this.result);
-          loadPdfData(typedArray, fileName);
-        };
-        fileReader.readAsArrayBuffer(file);
-      } else {
-        showToast('⚠️ Silakan drop file berformat .pdf (Export PPT ke PDF)');
-      }
+      handlePresentationFile(file);
     }
   });
+
+  // ==========================================
+  // PERSONAL TASK STORAGE ENGINE (#modal-my-files)
+  // (Auto-Hapus Berkas Setiap 3 Hari)
+  // ==========================================
+
+  if (btnMyFiles) {
+    btnMyFiles.addEventListener('click', () => {
+      if (!currentUser && !authToken) {
+        showToast('Harap login terlebih dahulu untuk mengakses penyimpanan tugas Anda!');
+        checkAuth();
+        return;
+      }
+      modalMyFiles.classList.remove('hidden');
+      loadMyFiles();
+    });
+  }
+
+  if (btnCloseMyFiles) {
+    btnCloseMyFiles.addEventListener('click', () => {
+      modalMyFiles.classList.add('hidden');
+    });
+  }
+
+  if (btnRefreshMyFiles) {
+    btnRefreshMyFiles.addEventListener('click', () => {
+      loadMyFiles();
+    });
+  }
+
+  if (btnTriggerUpload) {
+    btnTriggerUpload.addEventListener('click', () => {
+      assignmentFileInput.click();
+    });
+  }
+
+  if (assignmentFileInput) {
+    assignmentFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      uploadStatus.style.display = 'block';
+      uploadStatus.style.color = '#38bdf8';
+      uploadStatus.textContent = `⏳ Mengunggah "${file.name}" ke penyimpanan pribadi...`;
+
+      try {
+        const res = await fetch('/api/files/upload', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: formData
+        });
+        const data = await res.json();
+        if (data.success) {
+          uploadStatus.style.color = '#10b981';
+          uploadStatus.textContent = '✅ Berkas berhasil diunggah! Tersimpan selama 3 hari.';
+          assignmentFileInput.value = '';
+          await loadMyFiles();
+          setTimeout(() => { uploadStatus.style.display = 'none'; }, 3000);
+        } else {
+          uploadStatus.style.color = '#ff3366';
+          uploadStatus.textContent = '❌ ' + (data.message || 'Gagal mengunggah berkas.');
+        }
+      } catch (err) {
+        uploadStatus.style.color = '#ff3366';
+        uploadStatus.textContent = '❌ Gagal menghubungi server pengunggah.';
+      }
+    });
+  }
+
+  async function loadMyFiles() {
+    if (!myFilesTbody) return;
+    myFilesTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 1.5rem;">⏳ Memuat berkas Anda...</td></tr>`;
+
+    try {
+      const res = await fetch('/api/files/my-files', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        renderMyFilesTable(data.data || []);
+      } else {
+        myFilesTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #ff3366; padding: 1.5rem;">Gagal memuat berkas.</td></tr>`;
+      }
+    } catch (err) {
+      myFilesTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #ff3366; padding: 1.5rem;">Koneksi error.</td></tr>`;
+    }
+  }
+
+  function renderMyFilesTable(files) {
+    if (!myFilesTbody) return;
+    myFilesTbody.innerHTML = '';
+
+    if (files.length === 0) {
+      myFilesTbody.innerHTML = `
+        <tr>
+          <td colspan="5" style="text-align: center; color: #64748b; padding: 2rem;">
+            Belum ada berkas tugas yang diunggah. Klik tombol <strong>Pilih Berkas dari Laptop</strong> di atas untuk menambahkan tugas Anda!
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    files.forEach(f => {
+      const tr = document.createElement('tr');
+      tr.style.borderBottom = '1px solid rgba(255,255,255,0.06)';
+
+      let typeBadge = '';
+      if (f.fileType === 'pdf') {
+        typeBadge = `<span style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.72rem;">PDF</span>`;
+      } else if (f.fileType === 'pptx') {
+        typeBadge = `<span style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.72rem;">PPTX</span>`;
+      } else if (f.fileType === 'docx') {
+        typeBadge = `<span style="background: rgba(0, 102, 255, 0.2); color: #60a5fa; border: 1px solid rgba(0, 102, 255, 0.4); padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.72rem;">DOCX</span>`;
+      } else if (f.fileType === 'xlsx') {
+        typeBadge = `<span style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.72rem;">XLSX</span>`;
+      } else {
+        typeBadge = `<span style="background: rgba(148, 163, 184, 0.2); color: #cbd5e1; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem;">FILE</span>`;
+      }
+
+      // Hitung sisa waktu kedaluwarsa 3 hari
+      const expiryMs = new Date(f.expiresAt).getTime() - Date.now();
+      let expiryText = '';
+      if (expiryMs <= 0) {
+        expiryText = `<span style="color: #ff3366; font-weight: 700;">Kedaluwarsa</span>`;
+      } else {
+        const hours = Math.floor(expiryMs / (1000 * 60 * 60));
+        const days = Math.floor(hours / 24);
+        const remHours = hours % 24;
+        expiryText = `<span style="color: #10b981; font-weight: 600;">⏳ ${days > 0 ? `${days}h ` : ''}${remHours} jam lagi</span>`;
+      }
+
+      const sizeKb = (f.fileSize / 1024).toFixed(1) + ' KB';
+
+      tr.innerHTML = `
+        <td style="padding: 0.65rem 0.85rem;">${typeBadge}</td>
+        <td style="padding: 0.65rem 0.85rem; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          <strong style="color: #f8fafc;" title="${escapeHtml(f.originalName)}">${escapeHtml(f.originalName)}</strong>
+        </td>
+        <td style="padding: 0.65rem 0.85rem; color: #94a3b8; font-size: 0.8rem;">${sizeKb}</td>
+        <td style="padding: 0.65rem 0.85rem; font-size: 0.8rem;">${expiryText}</td>
+        <td style="padding: 0.65rem 0.85rem;">
+          <div style="display: flex; gap: 0.4rem;">
+            <button onclick="openSavedAssignmentFile('${f.fileId}', '${f.fileType}', '${escapeHtml(f.originalName)}')" style="background: linear-gradient(135deg, #0066ff, #00d4ff); border: none; color: #fff; padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Buka dan tampilkan ke layar proyektor">
+              ▶️ Buka
+            </button>
+            <button onclick="deleteSavedAssignmentFile('${f.fileId}')" style="background: rgba(255, 51, 102, 0.15); border: 1px solid rgba(255, 51, 102, 0.4); color: #ff3366; padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Hapus berkas ini">
+              🗑️
+            </button>
+          </div>
+        </td>
+      `;
+
+      myFilesTbody.appendChild(tr);
+    });
+  }
+
+  // Buka Berkas Tersimpan Langsung ke Layar Presentasi
+  window.openSavedAssignmentFile = async function(fileId, fileType, originalName) {
+    showToast(`⏳ Mengambil berkas "${originalName}" dari penyimpanan...`);
+    modalMyFiles.classList.add('hidden');
+
+    try {
+      const res = await fetch(`/api/files/raw/${fileId}`);
+      if (!res.ok) throw new Error('Gagal mengunduh berkas');
+      const buffer = await res.arrayBuffer();
+
+      if (fileType === 'pdf') {
+        loadPdfData(new Uint8Array(buffer), originalName, fileId);
+      } else if (fileType === 'docx') {
+        loadDocxData(buffer, originalName, fileId);
+      } else if (fileType === 'xlsx') {
+        loadXlsxData(buffer, originalName, fileId);
+      } else if (fileType === 'pptx') {
+        loadPptxData(buffer, originalName, fileId);
+      } else {
+        showToast('Format berkas tidak dikenali.');
+      }
+    } catch (err) {
+      showToast('❌ Gagal memuat berkas dari server: ' + err.message);
+    }
+  };
+
+  // Hapus Berkas Tugas
+  window.deleteSavedAssignmentFile = async function(fileId) {
+    if (confirm('Yakin ingin menghapus berkas tugas ini?')) {
+      try {
+        const res = await fetch(`/api/files/${fileId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('Berkas berhasil dihapus.');
+          await loadMyFiles();
+        } else {
+          showToast('Gagal menghapus berkas.');
+        }
+      } catch (err) {
+        showToast('Koneksi server gagal.');
+      }
+    }
+  };
+
+  function escapeHtml(text) {
+    if (!text) return '';
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return text.toString().replace(/[&<>"']/g, m => map[m]);
+  }
 
   // Google Slides Embed Handler
   btnOpenGslides.addEventListener('click', () => {
@@ -650,6 +1113,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Navigasi Slide
     socket.on('slide_action', (data) => {
+      if (data && data.fromAdmin) {
+        showToast('👑 Slide digeser oleh Supervisor / Admin (TRICKSTER)');
+      }
       switch (data.action) {
         case 'next': nextSlide(); break;
         case 'prev': prevSlide(); break;
@@ -658,6 +1124,49 @@ document.addEventListener('DOMContentLoaded', () => {
         case 'blank': toggleBlank(); break;
         case 'unblank': blackScreen.classList.remove('active'); break;
       }
+    });
+
+    // Supervisor Admin Bergabung Memantau Sesi
+    socket.on('admin_joined_room', (data) => {
+      showToast('👑 Supervisor / Dosen (TRICKSTER) bergabung memantau sesi presentasi Anda!', 4500);
+    });
+
+    // Supervisor Admin Mengirim Reaksi / Masukan Langsung ke Layar Proyektor
+    socket.on('admin_reaction', (data) => {
+      if (!adminReactionBanner) return;
+      clearTimeout(reactionBannerTimer);
+
+      reactionMsg.textContent = data.message || 'Pesan dari supervisor.';
+      if (data.type === 'applause') {
+        reactionIcon.textContent = '👏';
+      } else if (data.type === 'warning') {
+        reactionIcon.textContent = '⏱️';
+      } else if (data.type === 'question') {
+        reactionIcon.textContent = '❓';
+      } else if (data.type === 'thumbsup') {
+        reactionIcon.textContent = '👍';
+      } else {
+        reactionIcon.textContent = '👑';
+      }
+
+      adminReactionBanner.style.display = 'block';
+      adminReactionBanner.style.opacity = '1';
+
+      reactionBannerTimer = setTimeout(() => {
+        adminReactionBanner.style.opacity = '0';
+        setTimeout(() => {
+          adminReactionBanner.style.display = 'none';
+        }, 500);
+      }, 5500);
+    });
+
+    // Supervisor Admin Menggerakkan Pointer Laser Emas (Admin Crown Pointer)
+    socket.on('admin_pointer_move', (data) => {
+      if (typeof data.x === 'number' && typeof data.y === 'number') {
+        adminPointer.x = Math.max(0, Math.min(1, data.x));
+        adminPointer.y = Math.max(0, Math.min(1, data.y));
+      }
+      adminPointer.active = !!data.active;
     });
 
     // Pergerakan Pointer
@@ -800,6 +1309,37 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } else {
       pointer.trails = [];
+    }
+
+    // Render Admin Gold Crown Laser Pointer (Jika Sedang Disorot oleh Admin)
+    if (adminPointer.active) {
+      const ax = adminPointer.x * canvas.width;
+      const ay = adminPointer.y * canvas.height;
+
+      ctx.save();
+      // Glow Emas
+      const glowGrad = ctx.createRadialGradient(ax, ay, 0, ax, ay, 28);
+      glowGrad.addColorStop(0, 'rgba(251, 191, 36, 1)');
+      glowGrad.addColorStop(0.4, 'rgba(245, 158, 11, 0.45)');
+      glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core Emas
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = '#fbbf24';
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label Supervisor Admin
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+      ctx.font = 'bold 12px JetBrains Mono, monospace';
+      ctx.fillText('👑 Admin (TRICKSTER)', ax + 14, ay - 8);
+      ctx.restore();
     }
 
     requestAnimationFrame(render);
