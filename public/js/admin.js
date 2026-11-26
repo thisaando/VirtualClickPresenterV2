@@ -56,6 +56,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const specBtnPrev = document.getElementById('spec-btn-prev');
   const specBtnNext = document.getElementById('spec-btn-next');
   const specBtnLaser = document.getElementById('spec-btn-laser');
+  const specBtnPen = document.getElementById('spec-btn-pen');
+  const specBtnClearInk = document.getElementById('spec-btn-clear-ink');
   const specLaserCanvas = document.getElementById('spec-laser-canvas');
   const specPointerHitbox = document.getElementById('spec-pointer-hitbox');
   const specPdfContainer = document.getElementById('spec-pdf-container');
@@ -84,6 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let spectatorSlide = 1;
   let spectatorTotal = 1;
   let specAdminLaserActive = false;
+  let specAdminPenActive = false;
+  let specIsMouseDrawing = false;
+  let specCurrentStrokeId = null;
+  let specAnnotationsBySlide = {};
   let specStudentLaser = { x: 0.5, y: 0.5, active: false };
   let specAdminLaser = { x: 0.5, y: 0.5, active: false };
   let specPdfDoc = null;
@@ -92,8 +98,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // 1. Verifikasi Autentikasi Admin
   async function verifyAdminAuth() {
     if (!authToken) {
-      alert('Sesi belum ada! Silakan login sebagai Admin terlebih dahulu.');
-      window.location.href = '/';
+      await showAlertDialog({
+        title: 'Sesi Belum Ada',
+        message: 'Silakan login sebagai Administrator terlebih dahulu.',
+        type: 'warning'
+      });
+      window.location.href = 'index.html';
       return;
     }
 
@@ -103,8 +113,12 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (!data.success || data.user.role !== 'admin') {
-        alert('Akses ditolak! Halaman ini hanya untuk Administrator (TRICKSTER).');
-        window.location.href = '/';
+        await showAlertDialog({
+          title: 'Akses Ditolak',
+          message: 'Halaman ini khusus untuk Administrator (ADMIN).',
+          type: 'danger'
+        });
+        window.location.href = 'index.html';
         return;
       }
       adminUsernameLabel.textContent = data.user.username;
@@ -118,7 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
       initAdminSocket();
     } catch (err) {
       console.error('Auth error:', err);
-      window.location.href = '/';
+      window.location.href = 'index.html';
     }
   }
 
@@ -210,43 +224,75 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (data.success) {
-        alert(data.message);
+        showCustomToast(`✅ ${data.message || 'Kode akses berhasil dibuat!'}`, 'success');
         inputClassName.value = '';
         inputCode.value = '';
         inputQuota.value = '32';
         await loadCodesAndFolders();
       } else {
-        alert(data.message);
+        await showAlertDialog({
+          title: 'Gagal Membuat Kode',
+          message: data.message || 'Tidak dapat membuat kode akses.',
+          type: 'danger'
+        });
       }
     } catch (err) {
-      alert('Gagal membuat kode akses.');
+      await showAlertDialog({
+        title: 'Kesalahan Sistem',
+        message: 'Gagal menghubungi server untuk membuat kode akses.',
+        type: 'danger'
+      });
     }
   });
 
   // 5. Salin Kode Akses
   window.copyCode = function(code) {
     navigator.clipboard.writeText(code).then(() => {
-      alert(`Kode akses ${code} berhasil disalin ke clipboard! Bagikan kode ini ke siswa Anda.`);
+      showCustomToast(`📋 Kode akses <strong>${escapeHtml(code)}</strong> berhasil disalin ke clipboard!`, 'success');
+    }).catch(() => {
+      showAlertDialog({
+        title: 'Kode Akses Kelas',
+        message: `Silakan salin kode akses berikut:<br><strong style="font-size:1.3rem; letter-spacing:2px; font-family:monospace; color:var(--olive-green);">${escapeHtml(code)}</strong>`,
+        type: 'info'
+      });
     });
   };
 
   // 6. Hapus Kode Akses
   window.deleteCode = async function(code) {
-    if (confirm(`Yakin ingin menghapus kode akses ${code}?`)) {
-      try {
-        const res = await fetch(`/api/admin/codes/${code}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${authToken}` }
+    const confirmed = await showConfirmDialog({
+      title: 'Hapus Folder & Kode Akses',
+      message: `Apakah Anda yakin ingin menghapus kode akses <strong>${escapeHtml(code)}</strong>?`,
+      detail: '⚠️ <strong>Perhatian:</strong> Siswa yang belum mendaftar tidak akan bisa lagi mendaftar menggunakan kode akses kelas ini.',
+      confirmText: 'Ya, Hapus Kode',
+      cancelText: 'Batal',
+      type: 'danger'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/admin/codes/${code}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        showCustomToast(`Kode akses "${code}" berhasil dihapus.`, 'success');
+        await loadCodesAndFolders();
+      } else {
+        await showAlertDialog({
+          title: 'Gagal Menghapus',
+          message: data.message || 'Gagal menghapus kode akses.',
+          type: 'danger'
         });
-        const data = await res.json();
-        if (data.success) {
-          await loadCodesAndFolders();
-        } else {
-          alert(data.message);
-        }
-      } catch (err) {
-        alert('Gagal menghapus kode.');
       }
+    } catch (err) {
+      await showAlertDialog({
+        title: 'Kesalahan Sistem',
+        message: 'Gagal menghubungi server.',
+        type: 'danger'
+      });
     }
   };
 
@@ -327,24 +373,27 @@ document.addEventListener('DOMContentLoaded', () => {
         : `<span class="status-badge offline">⚪ Offline</span>`;
 
       const remoteBadge = live.controllerConnected 
-        ? `<span style="color: #10b981; font-weight:700;">📱 Terhubung</span>`
-        : `<span style="color: #64748b;">⚠️ Belum HP</span>`;
+        ? `<span style="color: var(--success); font-weight:700;">📱 Terhubung</span>`
+        : `<span style="color: var(--text-muted);">⚠️ Belum HP</span>`;
 
       const material = escapeHtml(live.materialTitle || (isOnline ? 'Slide Bawaan' : '-'));
       const slideInfo = isOnline ? `Slide ${live.currentSlide || 1} / ${live.totalSlides || 7}` : '-';
-      const roomCode = live.roomCode ? `<strong style="font-family:monospace; color:#38bdf8;">${live.roomCode}</strong>` : '-';
+      const roomCode = live.roomCode ? `<strong style="font-family:var(--font-mono); color:var(--olive-green); background:var(--surface-warm); padding:2px 8px; border-radius:6px; border:1px solid var(--sand-cream);">${live.roomCode}</strong>` : '-';
 
-      let actionBtn = `<span style="color:#64748b; font-size:0.8rem;">Menunggu Sesi</span>`;
+      let actionBtn = `<span style="color:var(--text-muted); font-size:0.8rem;">Menunggu Sesi</span>`;
       if (isOnline && live.roomCode) {
         actionBtn = `
-          <button class="btn-spectate-room" onclick="openSpectator('${live.roomCode}', '${escapeHtml(stu.username)}')" style="padding: 0.35rem 0.8rem; font-size: 0.78rem; background: linear-gradient(135deg, #0066ff, #00d4ff); color: #fff; font-weight: 700; border: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 0 12px rgba(0, 212, 255, 0.4); transition: all 0.2s;">
+          <button class="btn-spectate-room" onclick="openSpectator('${live.roomCode}', '${escapeHtml(stu.username)}')" style="padding: 0.42rem 0.9rem; font-size: 0.8rem; background: var(--olive-green); color: var(--bg-ivory); font-weight: 700; border: none; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; box-shadow: 0 4px 12px rgba(74, 82, 64, 0.2); transition: all 0.2s;">
             <span>👁️</span> Masuk / Pantau Room
           </button>
         `;
       }
 
       tr.innerHTML = `
-        <td><strong>${escapeHtml(stu.username)}</strong></td>
+        <td>
+          <strong>${escapeHtml(stu.username)}</strong>
+          ${stu.email && stu.email !== '-' ? `<div style="font-size:0.75rem; color:var(--text-olive-muted);">${escapeHtml(stu.email)}</div>` : ''}
+        </td>
         <td><span style="font-size:0.8rem; color:#94a3b8;">${escapeHtml(stu.className || stu.classCode)}</span></td>
         <td>${statusBadge}</td>
         <td><span class="material-tag">${material}</span></td>
@@ -460,7 +509,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const newPassword = editPwdNew.value;
 
       if (!newPassword || newPassword.length < 6) {
-        alert('Password baru minimal 6 karakter!');
+        await showAlertDialog({
+          title: 'Kata Sandi Kurang Panjang',
+          message: 'Password baru minimal harus 6 karakter!',
+          type: 'warning'
+        });
         return;
       }
 
@@ -475,39 +528,64 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (data.success) {
-          alert(`Kata sandi akun "${username}" berhasil diubah!`);
           modalEditPassword.classList.add('hidden');
+          showCustomToast(`Kata sandi akun "${username}" berhasil diubah!`, 'success');
           await loadActivityLogs();
         } else {
-          alert(data.message || 'Gagal mengubah password');
+          await showAlertDialog({
+            title: 'Gagal Mengubah Kata Sandi',
+            message: data.message || 'Gagal mengubah password.',
+            type: 'danger'
+          });
         }
       } catch (err) {
-        alert('Terjadi kesalahan koneksi server.');
+        await showAlertDialog({
+          title: 'Kesalahan Sistem',
+          message: 'Terjadi kesalahan saat menghubungi server.',
+          type: 'danger'
+        });
       }
     });
   }
 
-  // Delete User Account
+  // Delete User Account (Pop-up Peringatan Hapus Akun Elegan)
   window.deleteUserAccount = async function(username) {
-    if (confirm(`PERINGATAN: Apakah Anda yakin ingin menghapus akun siswa "${username}" beserta seluruh riwayatnya?`)) {
-      try {
-        const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${authToken}` }
+    const confirmed = await showConfirmDialog({
+      title: 'Hapus Akun Siswa',
+      message: `Apakah Anda yakin ingin menghapus akun siswa <strong>"${escapeHtml(username)}"</strong>?`,
+      detail: '⚠️ <strong>Peringatan Serius:</strong> Tindakan ini permanen. Seluruh riwayat presensi, aktivitas presentasi, dan berkas tugas milik siswa ini akan dihapus dari database.',
+      confirmText: 'Ya, Hapus Akun',
+      cancelText: 'Batal',
+      type: 'danger'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        showCustomToast(`Akun "${username}" berhasil dihapus.`, 'success');
+        await loadAllUsers();
+        await loadStudentsActivity();
+        await loadCodesAndFolders();
+        await loadActivityLogs();
+      } else {
+        await showAlertDialog({
+          title: 'Gagal Menghapus Akun',
+          message: data.message || 'Gagal menghapus pengguna.',
+          type: 'danger'
         });
-        const data = await res.json();
-        if (data.success) {
-          alert(`Akun "${username}" berhasil dihapus.`);
-          await loadAllUsers();
-          await loadStudentsActivity();
-          await loadCodesAndFolders();
-          await loadActivityLogs();
-        } else {
-          alert(data.message || 'Gagal menghapus pengguna.');
-        }
-      } catch (err) {
-        alert('Gagal menghapus akun pengguna.');
       }
+    } catch (err) {
+      await showAlertDialog({
+        title: 'Kesalahan Sistem',
+        message: 'Gagal menghubungi server untuk menghapus akun.',
+        type: 'danger'
+      });
     }
   };
 
@@ -523,22 +601,35 @@ document.addEventListener('DOMContentLoaded', () => {
   // Manual File Cleanup Button (> 3 Hari)
   if (btnCleanupFiles) {
     btnCleanupFiles.addEventListener('click', async () => {
-      if (confirm('Jalankan pembersihan berkas tugas yang usianya sudah lebih dari 3 hari sekarang?')) {
-        btnCleanupFiles.textContent = '⏳ Membersihkan...';
-        try {
-          const res = await fetch('/api/admin/files/cleanup', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${authToken}` }
-          });
-          const data = await res.json();
-          alert(data.message || 'Pembersihan berkas selesai.');
-          await loadAllUsers();
-          await loadActivityLogs();
-        } catch (err) {
-          alert('Gagal melakukan pembersihan berkas.');
-        } finally {
-          btnCleanupFiles.textContent = '🧹 Bersihkan File Kadaluarsa (> 3 Hari)';
-        }
+      const confirmed = await showConfirmDialog({
+        title: 'Pembersihan Berkas Tugas',
+        message: 'Jalankan pembersihan berkas tugas yang usianya sudah lebih dari 3 hari (72 jam) sekarang?',
+        detail: '🧹 Berkas presentasi siswa yang kedaluwarsa akan dihapus secara fisik dari server untuk menghemat ruang penyimpanan.',
+        confirmText: 'Bersihkan Sekarang',
+        cancelText: 'Batal',
+        type: 'warning'
+      });
+
+      if (!confirmed) return;
+
+      btnCleanupFiles.textContent = '⏳ Membersihkan...';
+      try {
+        const res = await fetch('/api/admin/files/cleanup', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        showCustomToast(data.message || 'Pembersihan berkas selesai.', 'success');
+        await loadAllUsers();
+        await loadActivityLogs();
+      } catch (err) {
+        await showAlertDialog({
+          title: 'Gagal Membersihkan',
+          message: 'Terjadi kesalahan saat melakukan pembersihan berkas.',
+          type: 'danger'
+        });
+      } finally {
+        btnCleanupFiles.textContent = '🧹 Bersihkan File Kadaluarsa (> 3 Hari)';
       }
     });
   }
@@ -556,10 +647,53 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('resize', resizeSpectatorCanvas);
 
-  // Render Laser loop in Spectator window
+  function getSpecSlideKey() {
+    return `${spectatorMode}:${Math.max(0, spectatorSlide - 1)}`;
+  }
+
+  function drawSpectatorStrokes(targetCtx, width, height, strokes) {
+    if (!strokes || strokes.length === 0) return;
+    for (const stroke of strokes) {
+      if (!stroke.points || stroke.points.length === 0) continue;
+      targetCtx.save();
+      targetCtx.lineCap = 'round';
+      targetCtx.lineJoin = 'round';
+      targetCtx.strokeStyle = stroke.color || '#ef4444';
+      targetCtx.fillStyle = stroke.color || '#ef4444';
+      targetCtx.globalAlpha = typeof stroke.alpha === 'number' ? stroke.alpha : 1;
+      const strokePx = Math.max(2, (stroke.width || 0.0042) * width);
+      targetCtx.lineWidth = strokePx;
+
+      const pts = stroke.points;
+      if (pts.length === 1) {
+        targetCtx.beginPath();
+        targetCtx.arc(pts[0].x * width, pts[0].y * height, strokePx / 2, 0, Math.PI * 2);
+        targetCtx.fill();
+      } else {
+        targetCtx.beginPath();
+        targetCtx.moveTo(pts[0].x * width, pts[0].y * height);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const cx = pts[i].x * width;
+          const cy = pts[i].y * height;
+          const nx = pts[i + 1].x * width;
+          const ny = pts[i + 1].y * height;
+          targetCtx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+        }
+        const last = pts[pts.length - 1];
+        targetCtx.lineTo(last.x * width, last.y * height);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+  }
+
+  // Render Laser & Ink Annotations loop in Spectator window
   function drawSpectatorLaser() {
     if (!specCtx || !specLaserCanvas) return;
     specCtx.clearRect(0, 0, specLaserCanvas.width, specLaserCanvas.height);
+
+    // 0. Draw Student + Admin Annotations for Current Slide
+    drawSpectatorStrokes(specCtx, specLaserCanvas.width, specLaserCanvas.height, specAnnotationsBySlide[getSpecSlideKey()]);
 
     // 1. Draw Presenter's Laser (Cyan / Neon Blue)
     if (specStudentLaser.active) {
@@ -612,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Label Admin
       specCtx.fillStyle = 'rgba(251, 191, 36, 0.95)';
       specCtx.font = 'bold 11px JetBrains Mono, monospace';
-      specCtx.fillText('👑 Admin (TRICKSTER)', ax + 14, ay - 6);
+      specCtx.fillText('👑 Admin (ADMIN)', ax + 14, ay - 6);
     }
 
     requestAnimationFrame(drawSpectatorLaser);
@@ -622,7 +756,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Buka Live Spectator Room
   window.openSpectator = function(roomCode, username) {
     if (!socket || !socket.connected) {
-      alert('Koneksi WebSockets ke server belum siap. Mohon tunggu...');
+      showCustomToast('⚠️ Koneksi WebSockets ke server belum siap. Mohon tunggu...', 'warning');
       return;
     }
 
@@ -635,9 +769,13 @@ document.addEventListener('DOMContentLoaded', () => {
     resizeSpectatorCanvas();
 
     // Gabung sebagai penonton supervisor ke room siswa
-    socket.emit('admin_join_spectate', { roomCode: activeSpectatorRoom, authToken }, (res) => {
+    socket.emit('admin_join_spectate', { roomCode: activeSpectatorRoom, authToken }, async (res) => {
       if (!res || !res.success) {
-        alert(res ? res.message : 'Gagal bergabung ke ruangan!');
+        await showAlertDialog({
+          title: 'Gagal Memantau Ruangan',
+          message: res ? res.message : 'Gagal bergabung ke ruangan presentasi siswa.',
+          type: 'danger'
+        });
         closeSpectator();
         return;
       }
@@ -647,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
       spectatorMode = pres.mode || 'default';
       spectatorSlide = pres.currentSlide || (res.slideIndex + 1) || 1;
       spectatorTotal = pres.totalSlides || 7;
+      specAnnotationsBySlide = res.annotations || {};
       specCurrentSlide.textContent = spectatorSlide;
       specTotalSlides.textContent = spectatorTotal;
       specMaterialTitle.textContent = pres.materialTitle || 'Slide Bawaan Siswa';
@@ -735,10 +874,14 @@ document.addEventListener('DOMContentLoaded', () => {
         workbook.SheetNames.forEach((name, idx) => {
           const tabBtn = document.createElement('button');
           tabBtn.textContent = name;
-          tabBtn.style.cssText = `background: ${idx === 0 ? '#0066ff' : 'rgba(255,255,255,0.08)'}; color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;`;
+          tabBtn.style.cssText = `background: ${idx === 0 ? 'var(--olive-green)' : 'var(--bg-surface-warm)'}; color: ${idx === 0 ? 'var(--bg-ivory)' : 'var(--text-olive)'}; border: 1px solid var(--sand-cream); padding: 0.4rem 0.85rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s;`;
           tabBtn.onclick = () => {
-            Array.from(specXlsxTabs.children).forEach(c => c.style.background = 'rgba(255,255,255,0.08)');
-            tabBtn.style.background = '#0066ff';
+            Array.from(specXlsxTabs.children).forEach(c => {
+              c.style.background = 'var(--bg-surface-warm)';
+              c.style.color = 'var(--text-olive)';
+            });
+            tabBtn.style.background = 'var(--olive-green)';
+            tabBtn.style.color = 'var(--bg-ivory)';
             const html = XLSX.utils.sheet_to_html(workbook.Sheets[name]);
             specXlsxContent.innerHTML = html;
           };
@@ -759,9 +902,21 @@ document.addEventListener('DOMContentLoaded', () => {
     modalSpectator.classList.add('hidden');
     activeSpectatorRoom = null;
     specAdminLaserActive = false;
+    specAdminPenActive = false;
+    specIsMouseDrawing = false;
+    specCurrentStrokeId = null;
+    specAnnotationsBySlide = {};
     specPointerHitbox.style.display = 'none';
-    specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (OFF)';
-    specBtnLaser.style.background = 'rgba(245, 158, 11, 0.15)';
+    if (specBtnLaser) {
+      specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (OFF)';
+      specBtnLaser.style.background = 'var(--warning-bg)';
+      specBtnLaser.style.color = 'var(--warning)';
+    }
+    if (specBtnPen) {
+      specBtnPen.textContent = '✏️ Pena Koreksi (OFF)';
+      specBtnPen.style.background = 'var(--danger-bg)';
+      specBtnPen.style.color = 'var(--danger)';
+    }
     specAdminLaser.active = false;
     specStudentLaser.active = false;
   }
@@ -785,6 +940,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function updateSpecHitboxVisibility() {
+    if (specPointerHitbox) {
+      specPointerHitbox.style.display = (specAdminLaserActive || specAdminPenActive) ? 'block' : 'none';
+    }
+  }
+
   // Admin Laser Pointer Toggle
   if (specBtnLaser) {
     specBtnLaser.addEventListener('click', () => {
@@ -793,38 +954,107 @@ document.addEventListener('DOMContentLoaded', () => {
         specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (AKTIF)';
         specBtnLaser.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
         specBtnLaser.style.color = '#fff';
-        specPointerHitbox.style.display = 'block';
       } else {
         specBtnLaser.textContent = '👑 Sorot Laser Emas Admin (OFF)';
-        specBtnLaser.style.background = 'rgba(245, 158, 11, 0.15)';
-        specBtnLaser.style.color = '#f59e0b';
-        specPointerHitbox.style.display = 'none';
+        specBtnLaser.style.background = 'var(--warning-bg)';
+        specBtnLaser.style.color = 'var(--warning)';
         specAdminLaser.active = false;
         if (activeSpectatorRoom) {
           socket.emit('admin_pointer_move', { roomCode: activeSpectatorRoom, x: 0.5, y: 0.5, active: false });
         }
       }
+      updateSpecHitboxVisibility();
     });
   }
 
-  // Pointer Movement by Admin on Hitbox
+  // Admin Correction Pen Toggle
+  if (specBtnPen) {
+    specBtnPen.addEventListener('click', () => {
+      specAdminPenActive = !specAdminPenActive;
+      if (specAdminPenActive) {
+        specBtnPen.textContent = '✏️ Pena Koreksi (AKTIF)';
+        specBtnPen.style.background = '#C94A29';
+        specBtnPen.style.color = '#fff';
+        showCustomToast('✏️ Pena Koreksi Aktif: Klik & seret di layar presentasi siswa untuk memberi tanda.', 'info');
+      } else {
+        specBtnPen.textContent = '✏️ Pena Koreksi (OFF)';
+        specBtnPen.style.background = 'var(--danger-bg)';
+        specBtnPen.style.color = 'var(--danger)';
+        specIsMouseDrawing = false;
+      }
+      updateSpecHitboxVisibility();
+    });
+  }
+
+  if (specBtnClearInk) {
+    specBtnClearInk.addEventListener('click', () => {
+      if (!activeSpectatorRoom) return;
+      const slideKey = getSpecSlideKey();
+      specAnnotationsBySlide[slideKey] = [];
+      socket.emit('draw_clear', { roomCode: activeSpectatorRoom, slideKey });
+      showCustomToast('🧹 Coretan di slide ini dibersihkan.', 'success');
+    });
+  }
+
+  // Pointer & Pen Interaction by Admin on Hitbox
   if (specPointerHitbox) {
-    specPointerHitbox.addEventListener('mousemove', (e) => {
-      if (!specAdminLaserActive || !activeSpectatorRoom) return;
+    function getSpecHitCoords(e) {
       const rect = specPointerHitbox.getBoundingClientRect();
-      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+    }
 
-      specAdminLaser.x = x;
-      specAdminLaser.y = y;
-      specAdminLaser.active = true;
+    specPointerHitbox.addEventListener('mousedown', (e) => {
+      if (!specAdminPenActive || !activeSpectatorRoom) return;
+      specIsMouseDrawing = true;
+      const { x, y } = getSpecHitCoords(e);
+      const slideKey = getSpecSlideKey();
+      specCurrentStrokeId = 'adm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const stroke = {
+        id: specCurrentStrokeId,
+        author: 'admin',
+        tool: 'pen',
+        color: '#C94A29',
+        width: 0.0048,
+        alpha: 1.0,
+        points: [{ x, y }]
+      };
+      if (!specAnnotationsBySlide[slideKey]) specAnnotationsBySlide[slideKey] = [];
+      specAnnotationsBySlide[slideKey].push(stroke);
+      socket.emit('draw_start', { ...stroke, x, y, strokeId: specCurrentStrokeId, slideKey, roomCode: activeSpectatorRoom });
+    });
 
-      socket.emit('admin_pointer_move', {
-        roomCode: activeSpectatorRoom,
-        x,
-        y,
-        active: true
-      });
+    specPointerHitbox.addEventListener('mousemove', (e) => {
+      if (!activeSpectatorRoom) return;
+      const { x, y } = getSpecHitCoords(e);
+
+      if (specAdminPenActive && specIsMouseDrawing && specCurrentStrokeId) {
+        const slideKey = getSpecSlideKey();
+        const list = specAnnotationsBySlide[slideKey];
+        if (list) {
+          const s = list.find(item => item.id === specCurrentStrokeId);
+          if (s) s.points.push({ x, y });
+        }
+        socket.emit('draw_move', { strokeId: specCurrentStrokeId, x, y, slideKey, roomCode: activeSpectatorRoom });
+      }
+
+      if (specAdminLaserActive) {
+        specAdminLaser.x = x;
+        specAdminLaser.y = y;
+        specAdminLaser.active = true;
+        socket.emit('admin_pointer_move', { roomCode: activeSpectatorRoom, x, y, active: true });
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!specIsMouseDrawing) return;
+      specIsMouseDrawing = false;
+      if (activeSpectatorRoom && specCurrentStrokeId) {
+        socket.emit('draw_end', { strokeId: specCurrentStrokeId, slideKey: getSpecSlideKey(), roomCode: activeSpectatorRoom });
+      }
+      specCurrentStrokeId = null;
     });
 
     specPointerHitbox.addEventListener('mouseleave', () => {
@@ -869,7 +1099,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     specCustomMsg.value = '';
-    alert('Pesan berhasil ditampilkan di layar proyektor presentasi siswa!');
+    showCustomToast('💬 Pesan berhasil dikirim dan tampil di layar siswa!', 'success');
   }
 
   if (specBtnSendMsg) {
@@ -929,6 +1159,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Menerima perpindahan slide saat sedang menonton di Spectator
     socket.on('sync_slide', (data) => {
       if (activeSpectatorRoom) {
+        if (data.mode) spectatorMode = data.mode;
         spectatorSlide = (data.current || 0) + 1;
         spectatorTotal = data.total || spectatorTotal;
         specCurrentSlide.textContent = spectatorSlide;
@@ -971,10 +1202,46 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
+    // Sinkronisasi Live Coretan / Anotasi dari Mahasiswa & Controller HP
+    socket.on('draw_start', (data) => {
+      if (!activeSpectatorRoom || !data || !data.id) return;
+      const slideKey = String(data.slideKey || getSpecSlideKey());
+      if (!specAnnotationsBySlide[slideKey]) specAnnotationsBySlide[slideKey] = [];
+      specAnnotationsBySlide[slideKey].push(data);
+    });
+
+    socket.on('draw_move', (data) => {
+      if (!activeSpectatorRoom || !data || !data.strokeId) return;
+      const slideKey = String(data.slideKey || getSpecSlideKey());
+      const list = specAnnotationsBySlide[slideKey];
+      if (!list) return;
+      const s = list.find(item => item.id === data.strokeId);
+      if (s && typeof data.x === 'number' && typeof data.y === 'number') {
+        s.points.push({ x: data.x, y: data.y });
+      }
+    });
+
+    socket.on('draw_undo', (data) => {
+      if (!activeSpectatorRoom) return;
+      const slideKey = String((data && data.slideKey) || getSpecSlideKey());
+      const list = specAnnotationsBySlide[slideKey];
+      if (list && list.length > 0) list.pop();
+    });
+
+    socket.on('draw_clear', (data) => {
+      if (!activeSpectatorRoom) return;
+      const slideKey = String((data && data.slideKey) || getSpecSlideKey());
+      specAnnotationsBySlide[slideKey] = [];
+    });
+
     // Jika host siswa keluar dari room
-    socket.on('host_disconnected', () => {
+    socket.on('host_disconnected', async () => {
       if (activeSpectatorRoom) {
-        alert('Presenter telah mengakhiri sesi presentasi atau menutup ruangan.');
+        await showAlertDialog({
+          title: 'Sesi Telah Ditutup',
+          message: 'Presenter telah mengakhiri sesi presentasi atau menutup ruangan.',
+          type: 'info'
+        });
         closeSpectator();
         loadStudentsActivity();
       }
@@ -1004,15 +1271,15 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderDbStatus() {
     if (!currentDbInfo) return;
     if (currentDbInfo.isOnline) {
-      dbDot.style.background = '#10b981';
-      dbDot.style.boxShadow = '0 0 8px #10b981';
+      dbDot.style.background = '#3D6E4A';
+      dbDot.style.boxShadow = '0 0 8px rgba(61, 110, 74, 0.6)';
       dbStatusText.textContent = '🟢 MongoDB Atlas Online';
-      dbStatusPill.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+      dbStatusPill.style.borderColor = 'rgba(61, 110, 74, 0.4)';
     } else {
-      dbDot.style.background = '#eab308';
+      dbDot.style.background = '#B27B22';
       dbDot.style.boxShadow = 'none';
       dbStatusText.textContent = '🟡 Mode File Lokal (JSON)';
-      dbStatusPill.style.borderColor = 'rgba(234, 179, 8, 0.3)';
+      dbStatusPill.style.borderColor = 'rgba(178, 123, 34, 0.4)';
     }
   }
 
@@ -1132,14 +1399,22 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Logout
-  btnLogout.addEventListener('click', () => {
-    if (confirm('Yakin ingin keluar dari panel admin?')) {
+  btnLogout.addEventListener('click', async () => {
+    const confirmed = await showConfirmDialog({
+      title: 'Keluar dari Panel Admin',
+      message: 'Apakah Anda yakin ingin keluar dari sesi Administrator?',
+      confirmText: 'Ya, Keluar Akun',
+      cancelText: 'Batal',
+      type: 'warning'
+    });
+
+    if (confirmed) {
       fetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${authToken}` }
       }).catch(() => {});
       localStorage.removeItem('virtualclicker_auth_token');
-      window.location.href = '/';
+      window.location.href = 'index.html';
     }
   });
 

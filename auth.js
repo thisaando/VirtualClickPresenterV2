@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const db = require('./db');
+const mailer = require('./mailer');
 
 // Memory sessions store: token -> { username, role, classCode, createdAt }
 const activeSessions = new Map();
@@ -67,9 +68,17 @@ async function deleteAccessCode(code) {
 // REGISTRATION (WAJIB MENGGUNAKAN KODE AKSES)
 // ==========================================
 
-async function registerStudent(username, password, accessCode) {
+async function registerStudent(username, email, password, accessCode) {
   if (!username || !password) {
     return { success: false, message: 'Username dan password wajib diisi!' };
+  }
+  if (!email || !email.trim()) {
+    return { success: false, message: 'Alamat email wajib dicantumkan untuk pemulihan kata sandi!' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(cleanEmail)) {
+    return { success: false, message: 'Format alamat email tidak valid! Gunakan format contoh: nama@gmail.com' };
   }
   if (!accessCode) {
     return { success: false, message: 'Kode Akses Pendaftaran wajib dimasukkan! Minta kode kepada Admin/Dosen.' };
@@ -81,6 +90,12 @@ async function registerStudent(username, password, accessCode) {
   }
   if (password.length < 6) {
     return { success: false, message: 'Password minimal 6 karakter!' };
+  }
+
+  // Cek apakah email sudah terdaftar pada pengguna lain
+  const existingEmail = await db.getUserByEmail(cleanEmail);
+  if (existingEmail) {
+    return { success: false, message: 'Alamat email ini sudah terdaftar! Gunakan email lain atau gunakan fitur Lupa Kata Sandi.' };
   }
 
   const cleanCode = accessCode.toUpperCase().trim();
@@ -105,6 +120,7 @@ async function registerStudent(username, password, accessCode) {
 
   const newUser = {
     username: cleanUsername,
+    email: cleanEmail,
     salt,
     hash,
     role: 'student',
@@ -123,6 +139,7 @@ async function registerStudent(username, password, accessCode) {
   const token = crypto.randomBytes(32).toString('hex');
   activeSessions.set(token, {
     username: cleanUsername,
+    email: cleanEmail,
     role: 'student',
     classCode: cleanCode,
     createdAt: Date.now()
@@ -133,7 +150,7 @@ async function registerStudent(username, password, accessCode) {
     username: cleanUsername,
     classCode: cleanCode,
     event: 'register',
-    details: `Siswa baru terdaftar di kelas ${codeData.name} (${cleanCode})`
+    details: `Siswa baru (${cleanEmail}) terdaftar di kelas ${codeData.name} (${cleanCode})`
   });
 
   return {
@@ -142,6 +159,7 @@ async function registerStudent(username, password, accessCode) {
     token,
     user: {
       username: cleanUsername,
+      email: cleanEmail,
       role: 'student',
       classCode: cleanCode
     }
@@ -170,7 +188,7 @@ async function loginUser(username, password) {
 
   // Buat session token
   const token = crypto.randomBytes(32).toString('hex');
-  const userRole = user.role || (cleanKey === 'trickster' ? 'admin' : 'student');
+  const userRole = user.role || (cleanKey === 'admin' ? 'admin' : 'student');
   activeSessions.set(token, {
     username: user.username,
     role: userRole,
@@ -221,6 +239,105 @@ function logoutUser(token) {
 }
 
 // ==========================================
+// PASSWORD RESET VIA EMAIL (MANDIRI OLEH USER)
+// ==========================================
+
+async function requestPasswordReset(email) {
+  if (!email || !email.trim()) {
+    return { success: false, message: 'Silakan masukkan alamat email akun Anda!' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const user = await db.getUserByEmail(cleanEmail);
+
+  if (!user) {
+    return { 
+      success: false, 
+      message: 'Alamat email tidak ditemukan dalam database! Pastikan email yang dimasukkan sama dengan saat mendaftar.' 
+    };
+  }
+
+  // Buat kode verifikasi 6 digit numerik
+  const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+  // Berlaku 15 menit
+  const expires = new Date(Date.now() + 15 * 60 * 1000);
+
+  await db.savePasswordResetCode(user.username, resetCode, expires);
+
+  // Kirim email (SMTP nyata atau fallback mode dev di console)
+  const mailResult = await mailer.sendPasswordResetCode(user.email || cleanEmail, user.username, resetCode);
+
+  await db.recordActivityLog({
+    username: user.username,
+    classCode: user.classCode || null,
+    event: 'forgot_password_request',
+    details: `Permintaan kode reset kata sandi dikirim ke ${cleanEmail}`
+  });
+
+  return {
+    success: true,
+    message: `Kode verifikasi 6 digit telah dikirim ke ${cleanEmail}. Periksa kotak masuk atau spam email Anda!`,
+    email: cleanEmail,
+    mode: mailResult.mode,
+    previewCode: mailResult.previewCode || null
+  };
+}
+
+async function resetPasswordWithCode(email, code, newPassword) {
+  if (!email || !email.trim()) {
+    return { success: false, message: 'Alamat email wajib diisi!' };
+  }
+  if (!code || !code.trim()) {
+    return { success: false, message: 'Kode verifikasi wajib dimasukkan!' };
+  }
+  if (!newPassword || newPassword.length < 6) {
+    return { success: false, message: 'Kata sandi baru minimal 6 karakter!' };
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanCode = code.trim();
+  const user = await db.getUserByEmail(cleanEmail);
+
+  if (!user) {
+    return { success: false, message: 'Pengguna dengan email ini tidak ditemukan!' };
+  }
+
+  if (!user.resetCode || !user.resetCodeExpires) {
+    return { success: false, message: 'Tidak ada permintaan reset sandi aktif untuk akun ini. Silakan minta kode baru.' };
+  }
+
+  const now = new Date();
+  const expiryDate = new Date(user.resetCodeExpires);
+  if (now > expiryDate) {
+    return { success: false, message: 'Kode verifikasi sudah kadaluarsa (lebih dari 15 menit). Silakan minta kode reset baru.' };
+  }
+
+  if (user.resetCode !== cleanCode) {
+    return { success: false, message: 'Kode verifikasi salah! Periksa kembali 6 digit angka di email Anda.' };
+  }
+
+  // Update password baru
+  const updated = await db.updateUserPassword(user.username, newPassword);
+  if (!updated) {
+    return { success: false, message: 'Gagal memperbarui kata sandi di database.' };
+  }
+
+  // Bersihkan reset code agar tidak bisa dipakai ulang
+  await db.clearPasswordResetCode(user.username);
+
+  await db.recordActivityLog({
+    username: user.username,
+    classCode: user.classCode || null,
+    event: 'password_reset_success',
+    details: `Pengguna berhasil mereset kata sandi mandiri via email`
+  });
+
+  return {
+    success: true,
+    message: 'Kata sandi berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.'
+  };
+}
+
+// ==========================================
 // ADMIN USER MANAGEMENT (EDIT, HAPUS, LIHAT)
 // ==========================================
 
@@ -232,7 +349,7 @@ async function editUserPassword(username, newPassword) {
   const ok = await db.updateUserPassword(cleanUsername, newPassword);
   if (ok) {
     await db.recordActivityLog({
-      username: 'ADMIN_TRICKSTER',
+      username: 'ADMIN',
       event: 'password_reset',
       details: `Admin berhasil mengubah kata sandi untuk akun ${cleanUsername}`
     });
@@ -251,7 +368,7 @@ async function deleteUser(username) {
       }
     }
     await db.recordActivityLog({
-      username: 'ADMIN_TRICKSTER',
+      username: 'ADMIN',
       event: 'user_deleted',
       details: `Admin menghapus akun ${username}`
     });
@@ -303,6 +420,8 @@ module.exports = {
   deleteAccessCode,
   registerStudent,
   loginUser,
+  requestPasswordReset,
+  resetPasswordWithCode,
   verifySession,
   logoutUser,
   loadUsers,

@@ -1,0 +1,10 @@
+# ==============================================================================
+# DAFTAR WORLD PROVIDER (Format: NAMA_WORLD|ID_PINTU atau NAMA_WORLD)
+# Satu baris per world. Simbol # digunakan untuk komentar/catatan.
+# ==============================================================================
+FARMCHICKEN1
+FARMCHICKEN2|DOOR1
+FARMSCIENCE1|VIP
+FARMATM1
+FARMCOW1
+FARMCOFFEE1|STORAGE

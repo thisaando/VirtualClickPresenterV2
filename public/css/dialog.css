@@ -1,0 +1,380 @@
+/* =========================================================
+   VirtualClicker - Unified Custom Dialog & Toast System
+   Palet: Putih Gading (#FBF9F5), Krem Pasir (#D8CFC4), Hijau Zaitun (#4A5240)
+   ========================================================= */
+
+/* --- Backdrop Overlay --- */
+.vc-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(39, 44, 33, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  box-sizing: border-box;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s;
+}
+
+.vc-dialog-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* --- Dialog Card --- */
+.vc-dialog-card {
+  background: #FFFFFF;
+  width: 100%;
+  max-width: 440px;
+  border-radius: 1.35rem;
+  border: 1px solid #D8CFC4;
+  box-shadow: 0 24px 48px -12px rgba(44, 49, 37, 0.28), 0 4px 12px rgba(74, 82, 64, 0.08);
+  padding: 2rem 1.75rem 1.6rem 1.75rem;
+  box-sizing: border-box;
+  transform: scale(0.92) translateY(12px);
+  opacity: 0;
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.vc-dialog-overlay.active .vc-dialog-card {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+/* Subtle Top Accent Stripe */
+.vc-dialog-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #4A5240;
+}
+
+.vc-dialog-card.type-danger::before {
+  background: #C94A29;
+}
+
+.vc-dialog-card.type-warning::before {
+  background: #B27B22;
+}
+
+.vc-dialog-card.type-success::before {
+  background: #3D6E4A;
+}
+
+/* --- Icon Bubble --- */
+.vc-dialog-icon-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.2rem;
+}
+
+.vc-dialog-icon-bubble {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.75rem;
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.vc-dialog-overlay.active .vc-dialog-icon-bubble {
+  transform: scale(1.05);
+}
+
+/* Icon Variations */
+.type-danger .vc-dialog-icon-bubble {
+  background: #FDF2F0;
+  border: 1.5px solid #F5C2B8;
+  color: #C94A29;
+}
+
+.type-warning .vc-dialog-icon-bubble {
+  background: #FCF6EA;
+  border: 1.5px solid #EED9B3;
+  color: #B27B22;
+}
+
+.type-success .vc-dialog-icon-bubble {
+  background: #EEF5F0;
+  border: 1.5px solid #BCD9C4;
+  color: #3D6E4A;
+}
+
+.type-info .vc-dialog-icon-bubble,
+.type-question .vc-dialog-icon-bubble {
+  background: #F4F0E8;
+  border: 1.5px solid #D8CFC4;
+  color: #4A5240;
+}
+
+/* --- Typography --- */
+.vc-dialog-title {
+  margin: 0 0 0.55rem 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #272C21;
+  text-align: center;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.vc-dialog-message {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #606856;
+  text-align: center;
+  line-height: 1.55;
+}
+
+.vc-dialog-message strong {
+  color: #272C21;
+  font-weight: 700;
+}
+
+/* --- Highlighted Callout / Warning Box --- */
+.vc-dialog-callout {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  background: #F4F0E8;
+  border: 1px solid #D8CFC4;
+  color: #4A5240;
+}
+
+.type-danger .vc-dialog-callout {
+  background: #FDF2F0;
+  border-color: #F5C2B8;
+  color: #9E351A;
+}
+
+.type-warning .vc-dialog-callout {
+  background: #FCF6EA;
+  border-color: #EED9B3;
+  color: #7A5314;
+}
+
+.type-success .vc-dialog-callout {
+  background: #EEF5F0;
+  border-color: #BCD9C4;
+  color: #2C5236;
+}
+
+/* --- Input Field (for Prompt Dialog) --- */
+.vc-dialog-input-wrap {
+  margin-top: 1.15rem;
+}
+
+.vc-dialog-input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  background: #FBF9F5;
+  border: 1.5px solid #D8CFC4;
+  border-radius: 0.65rem;
+  font-size: 0.92rem;
+  color: #272C21;
+  box-sizing: border-box;
+  font-family: inherit;
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+.vc-dialog-input:focus {
+  background: #FFFFFF;
+  border-color: #4A5240;
+  box-shadow: 0 0 0 3px rgba(74, 82, 64, 0.15);
+}
+
+/* --- Action Buttons Footer --- */
+.vc-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.6rem;
+}
+
+.vc-dialog-btn {
+  padding: 0.68rem 1.25rem;
+  border-radius: 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  outline: none;
+}
+
+.vc-dialog-btn:active {
+  transform: scale(0.97);
+}
+
+/* Secondary / Batal Button */
+.vc-dialog-btn-cancel {
+  background: #FBF9F5;
+  border: 1px solid #D8CFC4;
+  color: #4A5240;
+}
+
+.vc-dialog-btn-cancel:hover {
+  background: #ECE6DC;
+  border-color: #C7BDAE;
+  color: #272C21;
+}
+
+/* Primary Button (Olive Green) */
+.vc-dialog-btn-primary {
+  background: #4A5240;
+  border: 1px solid #4A5240;
+  color: #FBF9F5;
+  box-shadow: 0 4px 12px rgba(74, 82, 64, 0.22);
+}
+
+.vc-dialog-btn-primary:hover {
+  background: #363C2E;
+  border-color: #363C2E;
+  box-shadow: 0 6px 16px rgba(74, 82, 64, 0.32);
+  transform: translateY(-1px);
+}
+
+/* Danger Button (Terracotta Red) */
+.vc-dialog-btn-danger {
+  background: #C94A29;
+  border: 1px solid #C94A29;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(201, 74, 41, 0.28);
+}
+
+.vc-dialog-btn-danger:hover {
+  background: #B33D1F;
+  border-color: #B33D1F;
+  box-shadow: 0 6px 16px rgba(201, 74, 41, 0.38);
+  transform: translateY(-1px);
+}
+
+/* Warning Button (Warm Honey) */
+.vc-dialog-btn-warning {
+  background: #B27B22;
+  border: 1px solid #B27B22;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(178, 123, 34, 0.25);
+}
+
+.vc-dialog-btn-warning:hover {
+  background: #96671A;
+  border-color: #96671A;
+  box-shadow: 0 6px 16px rgba(178, 123, 34, 0.35);
+  transform: translateY(-1px);
+}
+
+/* Success Button (Sage Green) */
+.vc-dialog-btn-success {
+  background: #3D6E4A;
+  border: 1px solid #3D6E4A;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(61, 110, 74, 0.25);
+}
+
+.vc-dialog-btn-success:hover {
+  background: #31583B;
+  border-color: #31583B;
+  box-shadow: 0 6px 16px rgba(61, 110, 74, 0.35);
+  transform: translateY(-1px);
+}
+
+/* Full Width button for alerts with single button */
+.vc-dialog-actions.single-action {
+  justify-content: stretch;
+}
+
+.vc-dialog-actions.single-action .vc-dialog-btn {
+  width: 100%;
+}
+
+/* --- Modern Floating Toast Notifications --- */
+.vc-toast-container {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  z-index: 100001;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.vc-toast {
+  pointer-events: auto;
+  min-width: 280px;
+  max-width: 420px;
+  background: #FFFFFF;
+  border: 1px solid #D8CFC4;
+  border-radius: 0.85rem;
+  padding: 0.85rem 1.2rem;
+  box-shadow: 0 12px 30px -6px rgba(44, 49, 37, 0.2);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #272C21;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
+  transform: translateY(16px);
+  opacity: 0;
+  transition: all 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vc-toast.show {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.vc-toast.vc-toast-success {
+  border-left: 4px solid #3D6E4A;
+}
+
+.vc-toast.vc-toast-danger {
+  border-left: 4px solid #C94A29;
+}
+
+.vc-toast.vc-toast-warning {
+  border-left: 4px solid #B27B22;
+}
+
+.vc-toast.vc-toast-info {
+  border-left: 4px solid #4A5240;
+}
+
+@media (max-width: 480px) {
+  .vc-toast-container {
+    left: 1rem;
+    right: 1rem;
+    bottom: 1.25rem;
+  }
+  .vc-toast {
+    min-width: unset;
+    width: 100%;
+  }
+}

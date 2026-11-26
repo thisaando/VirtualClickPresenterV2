@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VirtualClicker - Admin Control Panel</title>
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/dialog.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><text y=%2214%22 font-size=%2214%22>👑</text></svg>">
 </head>
 <body>
@@ -12,7 +13,9 @@
   <!-- Top Navbar -->
   <header class="admin-navbar">
     <div class="brand-section">
-      <span class="crown-badge">👑</span>
+      <div class="crown-badge">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>
+      </div>
       <div>
         <div class="brand-title">VirtualClicker Admin</div>
         <div class="brand-subtitle">Dashboard Pengawasan Kelas & Kode Akses</div>
@@ -21,8 +24,8 @@
 
     <div class="nav-actions">
       <!-- Database Online Status Badge -->
-      <div class="db-pill" id="db-status-pill" title="Klik untuk melihat status & panduan database online" style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.35rem 0.75rem; border-radius:999px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); font-size:0.8rem; font-weight:700; cursor:pointer;">
-        <span class="db-dot" id="db-dot" style="width:8px; height:8px; border-radius:50%; background:#eab308;"></span>
+      <div class="db-pill" id="db-status-pill" title="Klik untuk melihat status & panduan database online">
+        <span class="db-dot" id="db-dot"></span>
         <span id="db-status-text">Memeriksa Database...</span>
       </div>
 
@@ -31,12 +34,14 @@
         <span id="socket-live-status">Live Monitor Aktif</span>
       </div>
 
-      <a href="/" class="btn-nav-action" title="Buka Layar Presentasi Host">
-        <span>🖥️</span> Buka Presentasi
+      <a href="index.html" class="btn-nav-action" title="Buka Layar Presentasi Host">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span>Buka Presentasi</span>
       </a>
 
       <div class="user-profile">
-        <span>👤</span> <strong id="admin-username-label">TRICKSTER</strong>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <strong id="admin-username-label">ADMIN</strong>
         <button class="btn-logout" id="btn-logout">Keluar</button>
       </div>
     </div>
@@ -47,7 +52,9 @@
     <!-- Quick Stats Grid -->
     <section class="stats-grid">
       <div class="stat-card">
-        <div class="stat-icon" style="color: #38bdf8;">📁</div>
+        <div class="stat-icon-wrap">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </div>
         <div class="stat-info">
           <h4>Folder Kelas</h4>
           <div class="stat-value" id="stat-total-codes">0</div>
@@ -55,7 +62,9 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon" style="color: #10b981;">👥</div>
+        <div class="stat-icon-wrap">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
         <div class="stat-info">
           <h4>Siswa Terdaftar</h4>
           <div class="stat-value" id="stat-total-students">0</div>
@@ -63,7 +72,9 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon" style="color: #f59e0b;">🟢</div>
+        <div class="stat-icon-wrap stat-icon-live">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        </div>
         <div class="stat-info">
           <h4>Sedang Presentasi</h4>
           <div class="stat-value" id="stat-online-students">0</div>
@@ -71,7 +82,9 @@
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon" style="color: #a855f7;">🎫</div>
+        <div class="stat-icon-wrap">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="7" y1="16" x2="13" y2="16"/></svg>
+        </div>
         <div class="stat-info">
           <h4>Total Kuota Siswa</h4>
           <div class="stat-value" id="stat-total-quota">0</div>
@@ -83,7 +96,8 @@
     <section>
       <div class="section-header">
         <div class="section-title">
-          <span>📁</span> Folder Database & Kunci Akses Registrasi Siswa
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Folder Database & Kunci Akses Registrasi Siswa</span>
         </div>
       </div>
 
@@ -121,9 +135,10 @@
     <section>
       <div class="section-header">
         <div class="section-title">
-          <span>📡</span> Live Monitor Aktivitas Presentasi Siswa Real-Time
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+          <span>Live Monitor Aktivitas Presentasi Siswa Real-Time</span>
         </div>
-        <span style="font-size: 0.8rem; color: #94a3b8;">Diperbarui otomatis saat siswa berganti slide / materi</span>
+        <span style="font-size: 0.8rem; color: var(--text-olive-muted);">Diperbarui otomatis saat siswa berganti slide / materi</span>
       </div>
 
       <div class="activity-card">
@@ -148,16 +163,17 @@
     </section>
 
     <!-- Section 3: Manajemen Akun Pengguna & Berkas Tugas -->
-    <section style="margin-top: 2rem;">
+    <section style="margin-top: 2.5rem;">
       <div class="section-header">
         <div class="section-title">
-          <span>👥</span> Manajemen Akun Siswa & Penyimpanan Tugas (Auto-Hapus 3 Hari)
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Manajemen Akun Siswa & Penyimpanan Tugas (Auto-Hapus 3 Hari)</span>
         </div>
         <div style="display:flex; align-items:center; gap:0.75rem;">
-          <button class="btn-refresh-logs" id="btn-cleanup-files" style="background:rgba(239, 68, 68, 0.15); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.35); border-radius:6px; padding:0.4rem 0.85rem; font-size:0.78rem; font-weight:700; cursor:pointer;" title="Hapus manual berkas tugas yang usianya sudah lebih dari 3 hari">
+          <button class="btn-refresh-logs" id="btn-cleanup-files" style="background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger-border); border-radius:8px; padding:0.45rem 0.95rem; font-size:0.8rem; font-weight:700; cursor:pointer;" title="Hapus manual berkas tugas yang usianya sudah lebih dari 3 hari">
             🧹 Bersihkan File Kadaluarsa (> 3 Hari)
           </button>
-          <button class="btn-refresh-logs" id="btn-refresh-users" style="background:rgba(0, 212, 255, 0.12); color:#38bdf8; border:1px solid rgba(0, 212, 255, 0.3); border-radius:6px; padding:0.4rem 0.85rem; font-size:0.78rem; font-weight:700; cursor:pointer;">
+          <button class="btn-refresh-logs" id="btn-refresh-users" style="background:var(--surface-warm); color:var(--olive-green); border:1px solid var(--sand-cream); border-radius:8px; padding:0.45rem 0.95rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
             🔄 Segarkan Pengguna
           </button>
         </div>
@@ -190,8 +206,8 @@
           <span>📜</span> Riwayat Aktivitas & Presentasi Tersimpan (Audit History Log)
         </div>
         <div style="display:flex; align-items:center; gap:0.75rem;">
-          <span style="font-size: 0.8rem; color: #94a3b8;">Data aktivitas tersimpan permanen di database online</span>
-          <button class="btn-refresh-logs" id="btn-refresh-logs" style="background:rgba(255,255,255,0.08); color:#cbd5e1; border:1px solid rgba(255,255,255,0.15); border-radius:6px; padding:0.35rem 0.75rem; font-size:0.78rem; font-weight:600; cursor:pointer;">🔄 Segarkan Log</button>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">Data aktivitas tersimpan permanen di database online</span>
+          <button class="btn-refresh-logs" id="btn-refresh-logs" style="background:var(--surface-warm); color:var(--olive-green); border:1px solid var(--sand-cream); border-radius:6px; padding:0.35rem 0.75rem; font-size:0.78rem; font-weight:600; cursor:pointer;">🔄 Segarkan Log</button>
         </div>
       </div>
 
@@ -216,9 +232,9 @@
     </section>
 
     <!-- Admin Footer Credit -->
-    <footer style="text-align: center; padding: 2.5rem 1rem 1rem; color: #64748b; font-size: 0.85rem; border-top: 1px solid rgba(255, 255, 255, 0.08); margin-top: 3rem;">
-      <div style="font-weight: 600; color: #94a3b8; font-size: 0.9rem;">VirtualClicker • Presentation Controller & Classroom Admin</div>
-      <div style="margin-top: 0.4rem; color: #38bdf8; font-weight: 700; letter-spacing: 0.3px;">
+    <footer style="text-align: center; padding: 2.5rem 1rem 1rem; color: var(--text-muted); font-size: 0.85rem; border-top: 1px solid var(--sand-cream); margin-top: 3rem;">
+      <div style="font-weight: 600; color: var(--text-olive); font-size: 0.9rem;">VirtualClicker • Presentation Controller & Classroom Admin</div>
+      <div style="margin-top: 0.4rem; color: var(--olive-green); font-weight: 700; letter-spacing: 0.3px;">
         © 21/10/2026 - Siddiq Wijaya
       </div>
     </footer>
@@ -247,20 +263,20 @@
         <div class="modal-title">💾 Status & Panduan Database Online</div>
         <button class="btn-close-modal" id="btn-close-db-modal">&times;</button>
       </div>
-      <div class="modal-body" style="line-height: 1.6; font-size: 0.88rem; color: #cbd5e1;">
-        <div id="db-info-details" style="background: rgba(15, 23, 42, 0.6); padding: 1rem; border-radius: 10px; margin-bottom: 1.25rem; border: 1px solid rgba(255,255,255,0.1);">
+      <div class="modal-body" style="line-height: 1.6; font-size: 0.88rem; color: var(--text-main);">
+        <div id="db-info-details" style="background: var(--surface-warm); padding: 1rem; border-radius: 10px; margin-bottom: 1.25rem; border: 1px solid var(--sand-cream);">
           <!-- Info database terhubung / lokal -->
         </div>
 
-        <h4 style="color: #fff; margin-bottom: 0.5rem; font-size: 0.95rem;">💡 Cara Menghubungkan ke MongoDB Atlas Cloud Gratis (512MB):</h4>
-        <ol style="padding-left: 1.25rem; margin-bottom: 1rem; display:flex; flex-direction:column; gap:0.4rem;">
-          <li>Buka situs <a href="https://cloud.mongodb.com" target="_blank" style="color: #38bdf8; text-decoration: underline;">MongoDB Atlas (cloud.mongodb.com)</a> dan daftar akun gratis.</li>
+        <h4 style="color: var(--text-olive-dark); margin-bottom: 0.5rem; font-size: 0.95rem;">💡 Cara Menghubungkan ke MongoDB Atlas Cloud Gratis (512MB):</h4>
+        <ol style="padding-left: 1.25rem; margin-bottom: 1rem; display:flex; flex-direction:column; gap:0.4rem; color: var(--text-muted);">
+          <li>Buka situs <a href="https://cloud.mongodb.com" target="_blank" style="color: var(--olive-green); text-decoration: underline; font-weight: 700;">MongoDB Atlas (cloud.mongodb.com)</a> dan daftar akun gratis.</li>
           <li>Buat database cluster gratis (pilih tier <strong>M0 Free Sandbox</strong>, gratis selamanya tanpa kartu kredit).</li>
           <li>Di menu <strong>Security -> Database Access</strong>, buat user & password database.</li>
           <li>Di menu <strong>Security -> Network Access</strong>, klik <strong>Add IP Address</strong> -> pilih <strong>Allow Access from Anywhere (0.0.0.0/0)</strong>.</li>
           <li>Klik tombol <strong>Connect</strong> di cluster Anda -> pilih <strong>Drivers</strong> -> Salin connection string yang diberikan.</li>
           <li>Buka file <code>.env</code> di folder proyek ini, lalu tempel:
-            <pre style="background: #020617; padding: 0.6rem; border-radius: 6px; margin-top: 0.35rem; color: #10b981; font-family: monospace; font-size: 0.78rem; overflow-x: auto;">MONGODB_URI=mongodb+srv://admin:PASSWORD@cluster0.xxx.mongodb.net/virtualclicker?retryWrites=true&w=majority</pre>
+            <pre style="background: var(--surface-warm); border: 1px solid var(--sand-cream); padding: 0.6rem; border-radius: 6px; margin-top: 0.35rem; color: var(--olive-green); font-family: monospace; font-size: 0.78rem; overflow-x: auto;">MONGODB_URI=mongodb+srv://admin:PASSWORD@cluster0.xxx.mongodb.net/virtualclicker?retryWrites=true&w=majority</pre>
           </li>
           <li>Jalankan kembali server (<code>npm start</code>). Seluruh akun siswa, folder kelas, dan log aktivitas akan tersimpan aman di cloud!</li>
         </ol>
@@ -279,14 +295,14 @@
         <form id="form-edit-password">
           <div class="form-group" style="margin-bottom: 1rem;">
             <label>Username Siswa</label>
-            <input type="text" id="edit-pwd-username" class="form-input" readonly style="opacity: 0.7; background: rgba(0,0,0,0.3); font-weight: 700;">
+            <input type="text" id="edit-pwd-username" class="form-input" readonly style="opacity: 0.85; background: var(--surface-warm); font-weight: 700;">
           </div>
           <div class="form-group" style="margin-bottom: 1.5rem;">
             <label for="edit-pwd-new">Kata Sandi Baru (Minimal 6 Karakter)</label>
             <input type="password" id="edit-pwd-new" class="form-input" placeholder="Masukkan password baru..." required minlength="6">
           </div>
           <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
-            <button type="button" class="btn-refresh-logs" id="btn-cancel-edit-pwd" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;">Batal</button>
+            <button type="button" class="btn-refresh-logs" id="btn-cancel-edit-pwd" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;">Batal</button>
             <button type="submit" class="btn-create" style="padding: 0.5rem 1.25rem;">Simpan Password Baru</button>
           </div>
         </form>
@@ -295,52 +311,52 @@
   </div>
 
   <!-- Modal: Live Spectator Room & Co-Presenter Interaction -->
-  <div class="modal-overlay hidden" id="modal-spectator" style="padding: 0; background: rgba(2, 6, 23, 0.95); z-index: 9999;">
-    <div class="spectator-window" style="width: 100vw; height: 100vh; display: flex; flex-direction: column; background: #050812; position: relative;">
+  <div class="modal-overlay hidden" id="modal-spectator" style="padding: 0; background: rgba(44, 49, 37, 0.5); z-index: 9999;">
+    <div class="spectator-window" style="width: 100vw; height: 100vh; display: flex; flex-direction: column; background: var(--bg-ivory); position: relative;">
       
       <!-- Spectator Top Bar -->
-      <div class="spectator-header" style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.5rem; background: rgba(10, 18, 36, 0.95); border-bottom: 1px solid rgba(0, 212, 255, 0.3); box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+      <div class="spectator-header" style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--sand-cream); box-shadow: var(--shadow-sm);">
         <div style="display: flex; align-items: center; gap: 1rem;">
           <span style="font-size: 1.2rem;">👑</span>
           <div>
-            <div style="font-weight: 800; font-size: 1rem; color: #f8fafc; letter-spacing: 0.5px;">
-              SUPERVISI LIVE ROOM: <span id="spec-room-code" style="color: #00d4ff; font-family: monospace; font-size: 1.1rem; text-shadow: 0 0 10px rgba(0,212,255,0.6);">----</span>
+            <div style="font-weight: 800; font-size: 1rem; color: var(--text-main); letter-spacing: 0.5px;">
+              SUPERVISI LIVE ROOM: <span id="spec-room-code" style="color: var(--olive-green); font-family: monospace; font-size: 1.1rem;">----</span>
             </div>
-            <div style="font-size: 0.78rem; color: #94a3b8;">
-              Presenter: <strong id="spec-owner-name" style="color: #38bdf8;">-</strong> &nbsp;|&nbsp; Materi: <span id="spec-material-title" style="color: #e2f1ff;">Memuat...</span>
+            <div style="font-size: 0.78rem; color: var(--text-muted);">
+              Presenter: <strong id="spec-owner-name" style="color: var(--olive-green);">-</strong> &nbsp;|&nbsp; Materi: <span id="spec-material-title" style="color: var(--text-main);">Memuat...</span>
             </div>
           </div>
         </div>
 
         <div style="display: flex; align-items: center; gap: 1rem;">
-          <div style="background: rgba(0, 212, 255, 0.12); border: 1px solid rgba(0, 212, 255, 0.35); padding: 0.35rem 0.9rem; border-radius: 999px; font-size: 0.85rem; font-weight: 700; color: #38bdf8;">
+          <div style="background: var(--surface-warm); border: 1px solid var(--sand-cream); padding: 0.35rem 0.9rem; border-radius: 999px; font-size: 0.85rem; font-weight: 700; color: var(--olive-green);">
             Slide <span id="spec-current-slide">1</span> / <span id="spec-total-slides">1</span>
           </div>
-          <button id="btn-close-spectator" style="background: rgba(255, 51, 102, 0.15); border: 1px solid rgba(255, 51, 102, 0.4); color: #ff3366; font-size: 1.2rem; line-height: 1; padding: 0.4rem 0.8rem; border-radius: 8px; cursor: pointer; transition: all 0.2s;" title="Tutup Supervisi" onmouseover="this.style.background='rgba(255,51,102,0.3)'" onmouseout="this.style.background='rgba(255,51,102,0.15)'">&times;</button>
+          <button id="btn-close-spectator" style="background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 1.2rem; line-height: 1; padding: 0.4rem 0.8rem; border-radius: 8px; cursor: pointer; transition: all 0.2s;" title="Tutup Supervisi">&times;</button>
         </div>
       </div>
 
       <!-- Spectator Main Viewport -->
-      <div class="spectator-viewport" id="spec-viewport" style="flex: 1; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #030611;">
+      <div class="spectator-viewport" id="spec-viewport" style="flex: 1; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg-ivory);">
         
         <!-- Document Containers -->
         <div id="spec-pdf-container" style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-          <canvas id="spec-pdf-canvas" style="max-width: 95%; max-height: 95%; box-shadow: 0 10px 40px rgba(0,0,0,0.8); border-radius: 8px;"></canvas>
+          <canvas id="spec-pdf-canvas" style="max-width: 95%; max-height: 95%; box-shadow: var(--shadow-lg); border-radius: 8px; border: 1px solid var(--sand-cream);"></canvas>
         </div>
 
-        <div id="spec-docx-container" style="display: none; width: 90%; height: 90%; overflow-y: auto; background: #ffffff; color: #000; padding: 2rem; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
+        <div id="spec-docx-container" style="display: none; width: 90%; height: 90%; overflow-y: auto; background: #ffffff; color: var(--text-main); padding: 2rem; border-radius: 8px; box-shadow: var(--shadow-md); border: 1px solid var(--sand-cream);">
           <div id="spec-docx-wrapper"></div>
         </div>
 
-        <div id="spec-xlsx-container" style="display: none; width: 92%; height: 90%; overflow: auto; background: #0b1329; border: 1px solid rgba(0,212,255,0.3); border-radius: 8px; padding: 1.5rem;">
-          <div id="spec-xlsx-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.5rem;"></div>
+        <div id="spec-xlsx-container" style="display: none; width: 92%; height: 90%; overflow: auto; background: #ffffff; border: 1px solid var(--sand-cream); border-radius: 8px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+          <div id="spec-xlsx-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--sand-cream); padding-bottom: 0.5rem;"></div>
           <div id="spec-xlsx-content" style="overflow: auto;"></div>
         </div>
 
         <div id="spec-default-slides" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; max-width: 800px;">
           <div style="font-size: 3rem; margin-bottom: 1rem;">🖥️</div>
-          <h2 id="spec-slide-title" style="font-size: 1.8rem; color: #f8fafc; margin-bottom: 0.5rem;">Slide Bawaan Siswa</h2>
-          <p id="spec-slide-desc" style="color: #94a3b8; font-size: 1.1rem; line-height: 1.6;">Menampilkan materi presentasi interaktif mahasiswa secara real-time.</p>
+          <h2 id="spec-slide-title" style="font-size: 1.8rem; color: var(--text-main); margin-bottom: 0.5rem;">Slide Bawaan Siswa</h2>
+          <p id="spec-slide-desc" style="color: var(--text-muted); font-size: 1.1rem; line-height: 1.6;">Menampilkan materi presentasi interaktif mahasiswa secara real-time.</p>
         </div>
 
         <!-- Laser Pointer Canvas Layer -->
@@ -351,30 +367,36 @@
       </div>
 
       <!-- Spectator Bottom Interaction Bar -->
-      <div class="spectator-hud" style="padding: 0.85rem 1.5rem; background: rgba(10, 18, 36, 0.95); border-top: 1px solid rgba(0, 212, 255, 0.25); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; z-index: 60;">
+      <div class="spectator-hud" style="padding: 0.85rem 1.5rem; background: var(--surface); border-top: 1px solid var(--sand-cream); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; z-index: 60; box-shadow: 0 -4px 16px rgba(74,82,64,0.05);">
         
-        <!-- Controls: Navigasi Slide -->
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <button class="btn-hud" id="spec-btn-prev" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">⬅ Prev</button>
-          <button class="btn-hud" id="spec-btn-next" style="background: #0066ff; border: 1px solid #00d4ff; color: #fff; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">Next ➡</button>
-          <button class="btn-hud" id="spec-btn-laser" style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">
+        <!-- Controls: Navigasi Slide & Penanda -->
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <button class="btn-hud" id="spec-btn-prev" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">⬅ Prev</button>
+          <button class="btn-hud" id="spec-btn-next" style="background: var(--olive-green); border: none; color: var(--bg-ivory); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">Next ➡</button>
+          <button class="btn-hud" id="spec-btn-laser" style="background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer;">
             👑 Sorot Laser Emas Admin (OFF)
+          </button>
+          <button class="btn-hud" id="spec-btn-pen" style="background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); padding: 0.5rem 0.9rem; border-radius: 8px; font-weight: 700; cursor: pointer;">
+            ✏️ Pena Koreksi (OFF)
+          </button>
+          <button class="btn-hud" id="spec-btn-clear-ink" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--text-main); padding: 0.5rem 0.8rem; border-radius: 8px; font-weight: 700; cursor: pointer;" title="Hapus Semua Coretan Slide Ini">
+            🧹
           </button>
         </div>
 
         <!-- Reactions: Fast Feedback ke Layar Siswa -->
         <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-          <span style="font-size: 0.8rem; color: #94a3b8; font-weight: 600;">Reaksi Langsung:</span>
-          <button class="spec-reaction-btn" data-reaction="applause" data-text="👏 Luar Biasa! Presentasi Sangat Bagus" style="background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">👏 Hebat!</button>
-          <button class="spec-reaction-btn" data-reaction="warning" data-text="⏱️ Perhatian: Sisa Waktu 2 Menit!" style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b; padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">⏱️ Sisa 2 Menit</button>
-          <button class="spec-reaction-btn" data-reaction="question" data-text="❓ Dosen / Penguji Ingin Mengajukan Pertanyaan" style="background: rgba(0, 212, 255, 0.15); border: 1px solid rgba(0, 212, 255, 0.4); color: #00d4ff; padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">❓ Pertanyaan</button>
-          <button class="spec-reaction-btn" data-reaction="thumbsup" data-text="👍 Penjelasan Jelas & Tepat, Lanjutkan!" style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.4); color: #c084fc; padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">👍 Bagus!</button>
+          <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Reaksi Langsung:</span>
+          <button class="spec-reaction-btn" data-reaction="applause" data-text="👏 Luar Biasa! Presentasi Sangat Bagus" style="background: var(--success-bg); border: 1px solid var(--success-border); color: var(--success); padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">👏 Hebat!</button>
+          <button class="spec-reaction-btn" data-reaction="warning" data-text="⏱️ Perhatian: Sisa Waktu 2 Menit!" style="background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning); padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">⏱️ Sisa 2 Menit</button>
+          <button class="spec-reaction-btn" data-reaction="question" data-text="❓ Dosen / Penguji Ingin Mengajukan Pertanyaan" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">❓ Pertanyaan</button>
+          <button class="spec-reaction-btn" data-reaction="thumbsup" data-text="👍 Penjelasan Jelas & Tepat, Lanjutkan!" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">👍 Bagus!</button>
         </div>
 
         <!-- Custom Message Input -->
         <div style="display: flex; align-items: center; gap: 0.4rem; min-width: 280px; flex: 1; max-width: 400px;">
-          <input type="text" id="spec-custom-msg" placeholder="Kirim pesan langsung ke layar proyektor..." style="flex: 1; background: rgba(0,0,0,0.4); border: 1px solid rgba(0,212,255,0.3); color: #fff; padding: 0.45rem 0.75rem; border-radius: 6px; font-size: 0.82rem; outline: none;">
-          <button id="spec-btn-send-msg" style="background: #00d4ff; color: #050812; font-weight: 800; border: none; padding: 0.45rem 0.85rem; border-radius: 6px; font-size: 0.82rem; cursor: pointer;">Kirim 🚀</button>
+          <input type="text" id="spec-custom-msg" placeholder="Kirim pesan langsung ke layar proyektor..." style="flex: 1; background: var(--bg-ivory); border: 1px solid var(--sand-cream); color: var(--text-main); padding: 0.45rem 0.75rem; border-radius: 6px; font-size: 0.82rem; outline: none;">
+          <button id="spec-btn-send-msg" style="background: var(--olive-green); color: var(--bg-ivory); font-weight: 800; border: none; padding: 0.45rem 0.85rem; border-radius: 6px; font-size: 0.82rem; cursor: pointer;">Kirim 🚀</button>
         </div>
 
       </div>
@@ -387,6 +409,7 @@
   <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.1/dist/docx-preview.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/admin.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/admin.js"></script>
 </body>
 </html>

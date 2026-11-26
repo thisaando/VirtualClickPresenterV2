@@ -174,10 +174,10 @@ function broadcastActivityToAdmin() {
 // AUTHENTICATION REST API ENDPOINTS
 // ==========================================
 
-// 1. Registrasi Akun Siswa (Wajib memasukkan kode akses dari Admin!)
+// 1. Registrasi Akun Siswa (Wajib email & kode akses dari Admin!)
 app.post('/api/auth/register', async (req, res) => {
-  const { username, password, accessCode } = req.body;
-  const result = await auth.registerStudent(username, password, accessCode);
+  const { username, email, password, accessCode } = req.body;
+  const result = await auth.registerStudent(username, email, password, accessCode);
   res.json(result);
 });
 
@@ -185,6 +185,20 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body;
   const result = await auth.loginUser(username, password);
+  res.json(result);
+});
+
+// 2.1 Permintaan Kode Reset Kata Sandi (Lupa Kata Sandi)
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const { email } = req.body;
+  const result = await auth.requestPasswordReset(email);
+  res.json(result);
+});
+
+// 2.2 Verifikasi Kode & Simpan Kata Sandi Baru
+app.post('/api/auth/reset-password', async (req, res) => {
+  const { email, code, newPassword } = req.body;
+  const result = await auth.resetPasswordWithCode(email, code, newPassword);
   res.json(result);
 });
 
@@ -215,7 +229,7 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 // ==========================================
-// ADMIN DASHBOARD REST API (KHUSUS ADMIN TRICKSTER)
+// ADMIN DASHBOARD REST API (KHUSUS AKUN ADMIN)
 // ==========================================
 
 function requireAdmin(req, res, next) {
@@ -272,6 +286,7 @@ app.get('/api/admin/students', requireAdmin, async (req, res) => {
 
     studentsList.push({
       username: u.username,
+      email: u.email || '-',
       classCode: u.classCode || 'Umum',
       className,
       registeredAt: u.createdAt,
@@ -564,6 +579,7 @@ io.on('connection', (socket) => {
       ownerUsername: session.username,
       classCode: session.classCode || null,
       slideIndex: 0,
+      annotations: {},
       createdAt: Date.now()
     });
 
@@ -783,12 +799,98 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('pointer_style', data);
   });
 
+  // 8B. Live Screen Annotation (Pena & Stabilo Digital)
+  function resolveAnnotationRoom(data) {
+    const code = (data && data.roomCode ? data.roomCode : currentRoom || '').toUpperCase().trim();
+    return code && rooms.has(code) ? { code, roomData: rooms.get(code) } : null;
+  }
+
+  socket.on('draw_start', (data) => {
+    const resolved = resolveAnnotationRoom(data);
+    if (!resolved || !data || !data.strokeId) return;
+    const { code, roomData } = resolved;
+    const slideKey = String(data.slideKey || roomData.currentSlideKey || roomData.slideIndex || 0);
+    if (!roomData.annotations) roomData.annotations = {};
+    if (!roomData.annotations[slideKey]) roomData.annotations[slideKey] = [];
+
+    const stroke = {
+      id: data.strokeId,
+      author: data.author || (userRole === 'admin_spectator' ? 'admin' : 'presenter'),
+      tool: data.tool === 'highlighter' ? 'highlighter' : 'pen',
+      color: data.color || '#ef4444',
+      width: typeof data.width === 'number' ? data.width : (data.tool === 'highlighter' ? 0.022 : 0.0042),
+      alpha: typeof data.alpha === 'number' ? data.alpha : (data.tool === 'highlighter' ? 0.36 : 1),
+      points: [{ x: data.x, y: data.y }]
+    };
+
+    roomData.annotations[slideKey].push(stroke);
+    if (roomData.annotations[slideKey].length > 150) {
+      roomData.annotations[slideKey].shift();
+    }
+
+    socket.to(code).emit('draw_start', { ...stroke, slideKey });
+  });
+
+  socket.on('draw_move', (data) => {
+    const resolved = resolveAnnotationRoom(data);
+    if (!resolved || !data || !data.strokeId) return;
+    const { code, roomData } = resolved;
+    const slideKey = String(data.slideKey || roomData.currentSlideKey || roomData.slideIndex || 0);
+    const strokes = roomData.annotations && roomData.annotations[slideKey];
+    if (strokes) {
+      const stroke = strokes.find(s => s.id === data.strokeId);
+      if (stroke && stroke.points.length < 2000) {
+        stroke.points.push({ x: data.x, y: data.y });
+      }
+    }
+    socket.to(code).emit('draw_move', {
+      strokeId: data.strokeId,
+      x: data.x,
+      y: data.y,
+      slideKey
+    });
+  });
+
+  socket.on('draw_end', (data) => {
+    const resolved = resolveAnnotationRoom(data);
+    if (!resolved || !data) return;
+    const { code, roomData } = resolved;
+    const slideKey = String(data.slideKey || roomData.currentSlideKey || roomData.slideIndex || 0);
+    socket.to(code).emit('draw_end', { strokeId: data.strokeId, slideKey });
+  });
+
+  socket.on('draw_undo', (data) => {
+    const resolved = resolveAnnotationRoom(data);
+    if (!resolved) return;
+    const { code, roomData } = resolved;
+    const slideKey = String((data && data.slideKey) || roomData.currentSlideKey || roomData.slideIndex || 0);
+    const strokes = roomData.annotations && roomData.annotations[slideKey];
+    let removedId = null;
+    if (strokes && strokes.length > 0) {
+      const removed = strokes.pop();
+      removedId = removed ? removed.id : null;
+    }
+    socket.to(code).emit('draw_undo', { slideKey, strokeId: removedId });
+  });
+
+  socket.on('draw_clear', (data) => {
+    const resolved = resolveAnnotationRoom(data);
+    if (!resolved) return;
+    const { code, roomData } = resolved;
+    const slideKey = String((data && data.slideKey) || roomData.currentSlideKey || roomData.slideIndex || 0);
+    if (roomData.annotations) {
+      roomData.annotations[slideKey] = [];
+    }
+    socket.to(code).emit('draw_clear', { slideKey });
+  });
+
   // 9. Sinkronisasi Slide
   socket.on('sync_slide', (data) => {
     if (!currentRoom) return;
     const roomData = rooms.get(currentRoom);
     if (roomData) {
       roomData.slideIndex = data.current;
+      roomData.currentSlideKey = data.slideKey || `${data.mode || 'default'}:${data.current}`;
       
       if (roomData.ownerUsername) {
         const act = activePresentations.get(roomData.ownerUsername.toLowerCase());
@@ -838,6 +940,7 @@ io.on('connection', (socket) => {
         room: normalizedRoom,
         owner: roomData.ownerUsername,
         slideIndex: roomData.slideIndex || 0,
+        annotations: roomData.annotations || {},
         presentation: roomData.currentPresentation || act || {
           mode: 'default',
           currentSlide: 1,
@@ -876,7 +979,7 @@ io.on('connection', (socket) => {
       socket.to(targetRoom).emit('admin_reaction', {
         type: data.type || 'info',
         message: data.message || '',
-        from: 'Admin Trickster',
+        from: 'Admin',
         timestamp: Date.now()
       });
       console.log(`[ADMIN REACTION] Terkirim ke ruangan ${targetRoom}: ${data.message || data.type}`);

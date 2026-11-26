@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VirtualClicker - Presentation Host</title>
-  <link rel="stylesheet" href="/css/host.css">
+  <link rel="stylesheet" href="css/host.css">
+  <link rel="stylesheet" href="css/dialog.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><circle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23ef4444%22/></svg>">
 </head>
 <body>
@@ -13,58 +14,118 @@
   <div id="modal-role-picker" class="role-picker-modal">
     <div class="role-picker-card">
       <div class="role-picker-header">
+        <div class="role-eyebrow">PORTAL PRESENTASI INTERAKTIF</div>
         <div class="role-logo">
-          <div class="logo-dot"></div>
+          <svg class="brand-beacon-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" fill="currentColor"/>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+          </svg>
           <span>VirtualClicker</span>
         </div>
         <h2>Pilih Mode Penggunaan</h2>
         <p class="role-subtitle">
-          Satu alamat website untuk semua perangkat. Silakan pilih cara Anda menggunakan aplikasi saat ini:
+          Satu alamat website untuk semua perangkat. Silakan pilih peran perangkat yang Anda gunakan saat ini:
         </p>
       </div>
 
       <div class="role-grid">
         <!-- Opsi 1: Host Laptop -->
         <div class="role-card" id="card-pick-host">
-          <div class="role-device-badge">💻 Laptop / Komputer</div>
-          <div class="role-icon-box">🖥️</div>
+          <div class="role-device-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            Laptop / Komputer
+          </div>
+          <div class="role-illustration-box">
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="8" y="12" width="56" height="36" rx="6" fill="#F4F0E8" stroke="#4A5240" stroke-width="2.4"/>
+              <line x1="16" y1="22" x2="38" y2="22" stroke="#4A5240" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="16" y1="29" x2="30" y2="29" stroke="#8E9785" stroke-width="2" stroke-linecap="round"/>
+              <line x1="16" y1="36" x2="34" y2="36" stroke="#8E9785" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="50" cy="30" r="6" fill="#4A5240"/>
+              <circle cx="50" cy="30" r="2.5" fill="#FBF9F5"/>
+              <path d="M28 48L24 58H48L44 48" stroke="#4A5240" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="18" y1="58" x2="54" y2="58" stroke="#4A5240" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </div>
           <h3>Layar Utama (Laptop Host)</h3>
           <p class="role-desc">
-            Buka tampilan presentasi untuk ditampilkan ke audiens/proyektor, kelola slide, dan tampilkan QR Code koneksi.
+            Buka tampilan presentasi proyektor untuk audiens, kelola slide presentasi, dan bagikan QR Code koneksi.
           </p>
           <ul class="role-features">
-            <li>✓ Layar Proyektor & Materi Presentasi</li>
-            <li>✓ Render PDF & Google Slides</li>
-            <li>✓ Tampilkan QR Code & Ruangan Sesi</li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Layar Proyektor & Materi Presentasi</span>
+            </li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Render PDF, DOCX, XLSX & Google Slides</span>
+            </li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Tampilkan QR Code & Ruangan Sesi</span>
+            </li>
           </ul>
           <button class="btn-role-action btn-host" id="btn-select-host">
-            Masuk Sebagai Laptop Host ➡
+            <span>Masuk Sebagai Laptop Host</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
         </div>
 
         <!-- Opsi 2: Controller Smartphone -->
         <div class="role-card" id="card-pick-controller">
-          <div class="role-device-badge mobile-badge" id="mobile-rec-badge">📱 Smartphone / Tablet</div>
-          <div class="role-icon-box">🎮</div>
+          <div class="role-device-badge mobile-badge" id="mobile-rec-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            Smartphone / Tablet
+          </div>
+          <div class="role-illustration-box">
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="22" y="10" width="28" height="52" rx="7" fill="#F4F0E8" stroke="#4A5240" stroke-width="2.4"/>
+              <line x1="31" y1="17" x2="41" y2="17" stroke="#8E9785" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="36" cy="53" r="3" fill="#4A5240"/>
+              <!-- Motion Reticle -->
+              <circle cx="36" cy="34" r="8" stroke="#4A5240" stroke-width="2" stroke-dasharray="3 3"/>
+              <circle cx="36" cy="34" r="3" fill="#4A5240"/>
+              <!-- Gyro waves -->
+              <path d="M12 28C10 32 10 40 12 44" stroke="#8E9785" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M60 28C62 32 62 40 60 44" stroke="#8E9785" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M6 23C3 30 3 42 6 49" stroke="#D8CFC4" stroke-width="2" stroke-linecap="round"/>
+              <path d="M66 23C69 30 69 42 66 49" stroke="#D8CFC4" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
           <h3>Remote HP (Handphone User)</h3>
           <p class="role-desc">
             Gunakan smartphone sebagai remote laser pointer dan kendalikan slide dari genggaman Anda tanpa install aplikasi.
           </p>
           <ul class="role-features">
-            <li>✓ Air Pointer (Sensor Gyroscope Udara)</li>
-            <li>✓ Virtual Trackpad Presisi Tinggi</li>
-            <li>✓ Haptic Feedback & Countdown Timer UAS</li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Air Pointer (Sensor Gyroscope Udara)</span>
+            </li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Virtual Trackpad Presisi Tinggi</span>
+            </li>
+            <li>
+              <svg class="feature-check" width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#EAF3EC" stroke="#C2DEC8" stroke-width="1.5"/><path d="M6 10.5L8.5 13L14 7.5" stroke="#3D6E4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Haptic Feedback & Countdown Timer UAS</span>
+            </li>
           </ul>
           <button class="btn-role-action btn-controller" id="btn-select-controller">
-            Masuk Sebagai Remote HP ➡
+            <span>Masuk Sebagai Remote HP</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
         </div>
       </div>
 
       <div class="role-picker-footer">
-        <small>💡 Anda dapat beralih antara tampilan Laptop dan Remote HP kapan saja melalui tombol navigasi di pojok atas.</small>
-        <div style="margin-top: 0.6rem; font-size: 0.8rem; color: #94a3b8; font-weight: 600; letter-spacing: 0.3px;">
-          © 21/10/2026 - Siddiq Wijaya
+        <div class="role-footer-tip">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6m-4 4h2m4-11a6 6 0 10-12 0c0 3 2 4.5 2 7h8c0-2.5 2-4 2-7z"/></svg>
+          <span>Anda dapat beralih antara tampilan Laptop dan Remote HP kapan saja melalui tombol navigasi di pojok atas.</span>
+        </div>
+        <div class="role-footer-meta">
+          <span>© 21/10/2026 - Siddiq Wijaya</span>
+          <span class="meta-sep">•</span>
+          <span>Sistem Presentasi Web Cerdas</span>
         </div>
       </div>
     </div>
@@ -74,19 +135,31 @@
   <header id="top-bar">
     <div style="display: flex; align-items: center; gap: 0.75rem;">
       <div class="brand-badge">
-        <div class="logo-dot"></div>
+        <svg class="brand-beacon-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+        </svg>
         <span class="brand-title">VirtualClicker</span>
       </div>
       <div class="user-profile-badge" id="user-badge" style="display: none;">
-        <span>👤</span> <span id="username-display">presenter</span>
-        <a href="/admin.html" id="btn-admin-link" style="display:none; color: #a78bfa; text-decoration: none; font-weight: 700; margin-left: 0.5rem; padding: 0.25rem 0.6rem; background: rgba(139, 92, 246, 0.2); border: 1px solid rgba(167, 139, 250, 0.4); border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;" onmouseover="this.style.background='rgba(139,92,246,0.4)'" onmouseout="this.style.background='rgba(139,92,246,0.2)'">👑 Panel Admin</a>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span id="username-display">presenter</span>
+        <a href="admin.html" id="btn-admin-link" style="display:none; color: var(--olive-green); text-decoration: none; font-weight: 700; margin-left: 0.5rem; padding: 0.25rem 0.6rem; background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline; vertical-align:middle; margin-right:2px;"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg> Panel Admin
+        </a>
         <button class="btn-logout" id="btn-logout" title="Keluar dari akun">Keluar</button>
       </div>
     </div>
     <div style="display: flex; align-items: center; gap: 0.75rem;">
       <!-- Quick Role Switcher -->
-      <a href="/controller.html" class="btn-nav-switch" title="Buka Remote Controller di HP">📱 Buka Remote HP</a>
-      <button id="btn-open-role-picker" class="btn-nav-switch" title="Ganti Pilihan Peran">🔄 Ganti Mode</button>
+      <a href="controller.html" class="btn-nav-switch" title="Buka Remote Controller di HP">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>Buka Remote HP</span>
+      </a>
+      <button id="btn-open-role-picker" class="btn-nav-switch" title="Ganti Pilihan Peran">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        <span>Ganti Mode</span>
+      </button>
       <div class="connection-pill" id="connection-pill">
         <span class="status-dot" id="status-dot"></span>
         <span id="status-text">Menunggu HP terhubung...</span>
@@ -106,25 +179,25 @@
     </div>
 
     <!-- Word DOCX Presentation Container -->
-    <div id="docx-container" style="display: none; width: 100%; height: 100%; overflow-y: auto; background: #ffffff; color: #1e293b; padding: 3rem 4rem; z-index: 10;">
-      <div id="docx-wrapper" style="max-width: 900px; margin: 0 auto; box-shadow: 0 10px 40px rgba(0,0,0,0.15); padding: 2.5rem; border-radius: 8px; background: #fff;"></div>
+    <div id="docx-container" style="display: none; width: 100%; height: 100%; overflow-y: auto; background: var(--bg-ivory); color: var(--text-olive-dark); padding: 3rem 4rem; z-index: 10;">
+      <div id="docx-wrapper" style="max-width: 900px; margin: 0 auto; box-shadow: var(--shadow-md); padding: 2.5rem; border-radius: 8px; background: #fff; border: 1px solid var(--sand-cream);"></div>
     </div>
 
     <!-- Excel XLSX Presentation Container -->
-    <div id="xlsx-container" style="display: none; width: 100%; height: 100%; overflow: auto; background: #070d1e; padding: 2rem; z-index: 10;">
-      <div id="xlsx-sheet-tabs" style="display: flex; gap: 0.6rem; margin-bottom: 1.25rem; border-bottom: 1px solid rgba(0, 212, 255, 0.25); padding-bottom: 0.75rem;"></div>
-      <div id="xlsx-table-wrapper" style="overflow: auto; border: 1px solid rgba(0, 212, 255, 0.25); border-radius: 10px; background: #0b142c; padding: 1.5rem;"></div>
+    <div id="xlsx-container" style="display: none; width: 100%; height: 100%; overflow: auto; background: var(--bg-ivory); padding: 2rem; z-index: 10;">
+      <div id="xlsx-sheet-tabs" style="display: flex; gap: 0.6rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--sand-cream); padding-bottom: 0.75rem;"></div>
+      <div id="xlsx-table-wrapper" style="overflow: auto; border: 1px solid var(--sand-cream); border-radius: 10px; background: #fff; padding: 1.5rem; box-shadow: var(--shadow-sm);"></div>
     </div>
 
     <!-- Admin Live Reaction / Feedback Overlay Banner -->
-    <div id="admin-reaction-banner" class="admin-reaction-banner" style="display: none; position: fixed; top: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 9999; background: rgba(10, 18, 36, 0.95); border: 2px solid #00d4ff; box-shadow: 0 0 35px rgba(0, 212, 255, 0.5), 0 10px 30px rgba(0,0,0,0.8); border-radius: 14px; padding: 1rem 1.75rem; max-width: 90vw; backdrop-filter: blur(20px); animation: neonPulse 2s infinite;">
+    <div id="admin-reaction-banner" class="admin-reaction-banner" style="display: none; position: fixed; top: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 9999; background: var(--bg-surface); border: 2px solid var(--sand-cream); box-shadow: var(--shadow-lg); border-radius: 14px; padding: 1rem 1.75rem; max-width: 90vw;">
       <div style="display: flex; align-items: center; gap: 1rem;">
-        <span id="reaction-icon" style="font-size: 2.2rem; filter: drop-shadow(0 0 10px #00d4ff);">👑</span>
+        <span id="reaction-icon" style="font-size: 2.2rem;">👑</span>
         <div>
-          <div style="font-size: 0.75rem; font-weight: 800; color: #00d4ff; letter-spacing: 1px; text-transform: uppercase;">
-            SUPERVISOR FEEDBACK • ADMIN TRICKSTER
+          <div style="font-size: 0.75rem; font-weight: 800; color: var(--olive-green); letter-spacing: 1px; text-transform: uppercase;">
+            SUPERVISOR FEEDBACK • ADMIN
           </div>
-          <div id="reaction-msg" style="font-size: 1.15rem; font-weight: 700; color: #ffffff; margin-top: 0.2rem;">
+          <div id="reaction-msg" style="font-size: 1.15rem; font-weight: 700; color: var(--text-olive-dark); margin-top: 0.2rem;">
             Pesan...
           </div>
         </div>
@@ -147,14 +220,18 @@
 
       <!-- Slide 1: Title -->
       <article class="slide active" data-slide="1">
-        <div class="slide-badge">⚡ Mini Project IT • Web Presentation Controller</div>
+        <div class="slide-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Mini Project IT • Web Presentation Controller</span>
+        </div>
         <h1>VIRTUALCLICKER</h1>
         <h3>Web-Based Presentation Controller with Adaptive Virtual Pointer</h3>
-        <p style="color: #64748b; font-size: 1rem; margin-top: 1.5rem;">
-          Ubah smartphone apa pun menjadi laser pointer dan remote slide tanpa install aplikasi (.exe / .apk) & tanpa dongle USB.
+        <p style="color: var(--text-olive-muted); font-size: 1.05rem; margin-top: 1.5rem; max-width: 720px; line-height: 1.65;">
+          Ubah smartphone apa pun menjadi laser pointer dan remote slide tanpa instalasi aplikasi (.exe / .apk) & tanpa dongle USB.
         </p>
-        <div style="margin-top: 2rem; font-size: 0.85rem; color: #38bdf8; font-weight: 600; padding: 0.4rem 1.1rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 999px; display: inline-flex; align-items: center; gap: 0.5rem;">
-          <span>👨‍💻 Created by</span> <span>© 21/10/2026 - Siddiq Wijaya</span>
+        <div style="margin-top: 2.25rem; font-size: 0.85rem; color: var(--olive-green); font-weight: 600; padding: 0.5rem 1.25rem; background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 999px; display: inline-flex; align-items: center; gap: 0.5rem; box-shadow: var(--shadow-sm);">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Created by <strong>© 21/10/2026 - Siddiq Wijaya</strong></span>
         </div>
       </article>
 
@@ -164,17 +241,23 @@
         <h2>Tantangan Presentasi Konvensional</h2>
         <div class="grid-cards">
           <div class="card">
-            <div class="card-icon">💸</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="4" y="14" width="16" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            </div>
             <h4>Ketergantungan Hardware</h4>
             <p>Presenter clicker USB fisik mahal (Rp100.000 - Rp400.000), mudah tertinggal, baterai habis, atau dongle hilang.</p>
           </div>
           <div class="card">
-            <div class="card-icon">📺</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="2" y1="14" x2="22" y2="14"/></svg>
+            </div>
             <h4>Laser Buram di Layar LED</h4>
             <p>Laser merah optik fisik hampir tidak terlihat saat disorotkan ke layar monitor TV LCD/LED modern di ruang kelas.</p>
           </div>
           <div class="card">
-            <div class="card-icon">🔒</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
             <h4>Restricted Admin Laptop</h4>
             <p>Aplikasi mobile biasa mewajibkan install server .exe di laptop proyektor kampus yang hak aksesnya terkunci.</p>
           </div>
@@ -235,17 +318,21 @@
       <article class="slide" data-slide="4">
         <div class="slide-badge">Nilai Kebaruan (Novelty)</div>
         <h2>Adaptive Dual-Mode Input</h2>
-        <p style="color: #94a3b8; max-width: 850px; text-align: center; margin-bottom: 2rem;">
+        <p style="color: var(--text-olive-muted); max-width: 850px; text-align: center; margin-bottom: 2rem;">
           Sistem otomatis mendeteksi kapabilitas sensor smartphone (Graceful Degradation) agar dapat digunakan di smartphone entry-level hingga flagship.
         </p>
-        <div class="grid-cards" style="grid-template-columns: repeat(2, 1fr); max-width: 850px;">
-          <div class="card" style="border-left: 4px solid #38bdf8;">
-            <div class="card-icon">🪄</div>
+        <div class="grid-cards" style="grid-template-columns: repeat(2, 1fr); max-width: 880px;">
+          <div class="card" style="border-left: 4px solid var(--olive-green);">
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2m0 16v-2m7-7h-2M4 11H2m15.5 6.5l-1.5-1.5M7 7L5.5 5.5m0 11.5L7 15.5m9-8.5l1.5-1.5M2 22l10-10"/></svg>
+            </div>
             <h4>Mode A: Air Pointer (Gyroscope)</h4>
             <p>Untuk smartphone dengan sensor gyroscope. Presenter menggerakkan HP di udara seperti <em>magic wand</em> dengan filter smoothing matematis.</p>
           </div>
-          <div class="card" style="border-left: 4px solid #10b981;">
-            <div class="card-icon">📱</div>
+          <div class="card" style="border-left: 4px solid var(--sand-cream-dark);">
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><circle cx="12" cy="11" r="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            </div>
             <h4>Mode B: Virtual Trackpad</h4>
             <p>Fallback otomatis untuk smartphone tanpa sensor gyroscope. Layar HP menjadi bidang sentuh halus untuk menggeser laser dengan jempol.</p>
           </div>
@@ -258,17 +345,23 @@
         <h2>Haptic & Visual Presentation Assistant</h2>
         <div class="grid-cards">
           <div class="card">
-            <div class="card-icon">📳</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M2 8c-.6 1.3-.6 6.7 0 8m20-8c.6 1.3.6 6.7 0 8"/></svg>
+            </div>
             <h4>Haptic Vibration Feedback</h4>
             <p>Getaran fisik singkat di smartphone setiap slide berhasil berpindah, memberi kepastian tactile tanpa perlu menoleh ke laptop.</p>
           </div>
           <div class="card">
-            <div class="card-icon">⏱️</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="13" x2="15" y2="15"/><line x1="10" y1="2" x2="14" y2="2"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
+            </div>
             <h4>Countdown Smart Timer</h4>
             <p>Timer hitung mundur durasi presentasi di layar HP yang berubah warna adaptif (Hijau → Kuning → Merah) untuk mematuhi durasi ujian.</p>
           </div>
           <div class="card">
-            <div class="card-icon">🎯</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            </div>
             <h4>Spotlight & Ripple Highlight</h4>
             <p>Fitur sorotan (spotlight) dan animasi gelombang untuk memusatkan fokus audiens pada poin atau grafik penting.</p>
           </div>
@@ -279,22 +372,28 @@
       <article class="slide" data-slide="6">
         <div class="slide-badge">Arsitektur Sistem & Alur Data</div>
         <h2>Real-Time WebSockets Architecture</h2>
-        <p style="color: #94a3b8; max-width: 850px; text-align: center; margin-bottom: 1.5rem;">
+        <p style="color: var(--text-olive-muted); max-width: 850px; text-align: center; margin-bottom: 1.5rem;">
           Komunikasi dupleks penuh berkecepatan tinggi dengan latensi sub-50ms menggunakan Socket.io Private Room.
         </p>
-        <div class="grid-cards" style="grid-template-columns: repeat(3, 1fr); max-width: 1050px;">
+        <div class="grid-cards" style="grid-template-columns: repeat(3, 1fr); max-width: 1080px;">
           <div class="card">
-            <div class="card-icon">📲</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            </div>
             <h4>1. Smartphone Controller</h4>
             <p>Membaca sensor DeviceOrientation (pitch & roll) / Touch events, memproses deadzone & normalisasi ke koordinat (0.0 - 1.0).</p>
           </div>
           <div class="card">
-            <div class="card-icon">⚡</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
             <h4>2. Node.js & Socket.io Server</h4>
             <p>Penyedia room privat dinamis. Meneruskan paket koordinat laser dan aksi kontrol secara non-blocking dengan protokol WebSockets.</p>
           </div>
           <div class="card">
-            <div class="card-icon">🖥️</div>
+            <div class="card-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
             <h4>3. Host Display (Laptop)</h4>
             <p>HTML5 Canvas API merender titik laser glowing dengan interpolasi pergerakan halus (Exponential Moving Average / Lerp).</p>
           </div>
@@ -305,17 +404,32 @@
       <article class="slide" data-slide="7">
         <div class="slide-badge">Sesi Pengujian & Live Demo</div>
         <h2>Siap Untuk Demonstrasi Langsung!</h2>
-        <p style="color: #94a3b8; max-width: 750px; text-align: center; margin-bottom: 2rem; font-size: 1.15rem;">
+        <p style="color: var(--text-olive-muted); max-width: 750px; text-align: center; margin-bottom: 2.5rem; font-size: 1.15rem; line-height: 1.65;">
           Pindai QR Code di layar menggunakan smartphone Anda untuk menguji kendali slide, laser pointer digital, dan timer presentasi secara nyata.
         </p>
         <div style="display: flex; gap: 1rem; justify-content: center;">
-          <button class="btn-hud" id="btn-show-qr-big" style="padding: 0.8rem 1.5rem; font-size: 1rem; background: #3b82f6;">
-            📱 Buka QR Code Pairing
+          <button class="btn-hud btn-cta-big" id="btn-show-qr-big" style="padding: 0.95rem 1.8rem; font-size: 1.05rem; background: var(--olive-green); color: var(--bg-ivory); border-radius: 0.85rem; display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 700; box-shadow: 0 6px 20px rgba(74,82,64,0.25);">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Buka QR Code Pairing</span>
           </button>
         </div>
       </article>
 
     </section>
+
+    <!-- Floating Host Annotation Mini-Palette -->
+    <div id="host-annotation-palette" class="host-anno-palette" style="display: none;">
+      <button class="host-anno-btn active" data-tool="pen" title="Mode Pena">✏️ Pena</button>
+      <button class="host-anno-btn" data-tool="highlighter" title="Mode Stabilo">🖍️ Stabilo</button>
+      <span class="host-anno-sep"></span>
+      <button class="host-color-dot active" data-color="#ef4444" style="background:#ef4444;" title="Merah"></button>
+      <button class="host-color-dot" data-color="#facc15" style="background:#facc15;" title="Kuning"></button>
+      <button class="host-color-dot" data-color="#10b981" style="background:#10b981;" title="Hijau"></button>
+      <button class="host-color-dot" data-color="#3b82f6" style="background:#3b82f6;" title="Biru"></button>
+      <span class="host-anno-sep"></span>
+      <button class="host-anno-btn" id="btn-host-undo" title="Batalkan Coretan Terakhir (Ctrl+Z)">↩️ Undo</button>
+      <button class="host-anno-btn host-anno-clear" id="btn-host-clear" title="Hapus Semua Coretan Slide Ini (Tekan C)">🧹 Hapus</button>
+    </div>
 
     <!-- Bottom Bar Controls -->
     <footer id="bottom-bar">
@@ -324,16 +438,50 @@
       </div>
       <div class="hud-actions">
         <input type="file" id="pdf-file-input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" style="display:none">
-        <button class="btn-hud" id="btn-my-files" title="Penyimpanan Berkas Tugas Saya (Auto-Hapus 3 Hari)">📁 Tugas Saya</button>
-        <button class="btn-hud" id="btn-open-pdf" title="Buka File Materi (PDF, PPTX, Word, Excel)">📂 Buka File</button>
-        <button class="btn-hud" id="btn-open-gslides" title="Sematkan Google Slides Link">🌐 Google Slides</button>
-        <button class="btn-hud" id="btn-default-slides" style="display:none;" title="Kembali ke Slide Bawaan">↩ Slide Awal</button>
-        <button class="btn-hud" id="btn-zen" title="Layar Bersih Tanpa Tampilan Website (Tekan H)">📺 Bersihkan Layar</button>
-        <button class="btn-hud" id="btn-prev" title="Slide Sebelumnya (Panah Kiri)">⬅ Prev</button>
-        <button class="btn-hud" id="btn-next" title="Slide Selanjutnya (Panah Kanan / Spasi)">Next ➡</button>
-        <button class="btn-hud" id="btn-blank" title="Layar Gelap (B)">⬛ Blank</button>
-        <button class="btn-hud" id="btn-toggle-qr" title="Tampilkan / Sembunyikan QR Code">📱 QR Code</button>
-        <button class="btn-hud" id="btn-fullscreen" title="Layar Penuh (F)">⛶ Fullscreen</button>
+        <button class="btn-hud" id="btn-my-files" title="Penyimpanan Berkas Tugas Saya (Auto-Hapus 3 Hari)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Tugas Saya</span>
+        </button>
+        <button class="btn-hud" id="btn-open-pdf" title="Buka File Materi (PDF, PPTX, Word, Excel)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          <span>Buka File</span>
+        </button>
+        <button class="btn-hud" id="btn-open-gslides" title="Sematkan Google Slides Link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>Google Slides</span>
+        </button>
+        <button class="btn-hud" id="btn-default-slides" style="display:none;" title="Kembali ke Slide Bawaan">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span>Slide Awal</span>
+        </button>
+        <button class="btn-hud" id="btn-toggle-annotate" title="Coret / Anotasi Layar Presentasi (Tekan A)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+          <span>Anotasi</span>
+        </button>
+        <button class="btn-hud" id="btn-zen" title="Layar Bersih Tanpa Tampilan Website (Tekan H)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Bersihkan Layar</span>
+        </button>
+        <button class="btn-hud" id="btn-prev" title="Slide Sebelumnya (Panah Kiri)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Prev</span>
+        </button>
+        <button class="btn-hud" id="btn-next" title="Slide Selanjutnya (Panah Kanan / Spasi)">
+          <span>Next</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button class="btn-hud" id="btn-blank" title="Layar Gelap (B)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+          <span>Blank</span>
+        </button>
+        <button class="btn-hud" id="btn-toggle-qr" title="Tampilkan / Sembunyikan QR Code">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>QR Code</span>
+        </button>
+        <button class="btn-hud" id="btn-fullscreen" title="Layar Penuh (F)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <span>Fullscreen</span>
+        </button>
       </div>
     </footer>
 
@@ -361,18 +509,24 @@
   <div id="modal-auth" class="hidden">
     <div class="auth-card">
       <div class="auth-header">
+        <div class="auth-eyebrow" style="font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--olive-green); margin-bottom: 0.4rem;">PORTAL SESI PRESENTASI</div>
         <div class="auth-logo">
-          <div class="logo-dot"></div> VirtualClicker
+          <svg class="brand-beacon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" fill="currentColor"/>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+          </svg>
+          <span>VirtualClicker</span>
         </div>
         <p class="auth-subtitle">Masuk untuk membuat sesi presentasi aman</p>
       </div>
 
-      <div class="auth-tabs">
+      <div class="auth-tabs" id="auth-tabs">
         <button class="auth-tab-btn active" id="tab-auth-login">Masuk (Login)</button>
         <button class="auth-tab-btn" id="tab-auth-register">Daftar Akun</button>
       </div>
 
       <div class="auth-error-alert" id="auth-error"></div>
+      <div id="auth-success-alert" style="display: none; background: var(--accent-sage-bg); border: 1px solid var(--accent-sage-border); color: var(--accent-sage); padding: 0.65rem 0.9rem; border-radius: 0.5rem; font-size: 0.82rem; margin-bottom: 1rem; line-height: 1.4;"></div>
 
       <form id="auth-form">
         <div class="auth-form-group">
@@ -380,16 +534,29 @@
           <input type="text" id="auth-username" class="auth-input" placeholder="Masukkan username" required autocomplete="username">
         </div>
 
+        <!-- Khusus Pendaftaran: Wajib Memasukkan Email untuk Pemulihan Sandi -->
+        <div class="auth-form-group" id="group-email" style="display: none;">
+          <label for="auth-email">Alamat Email Aktif</label>
+          <input type="email" id="auth-email" class="auth-input" placeholder="contoh: nama@gmail.com" autocomplete="email">
+          <small style="color: var(--text-olive-muted); font-size: 0.74rem; display: block; margin-top: 0.35rem;">
+            ✉️ Wajib diisi untuk verifikasi & pemulihan kata sandi jika lupa.
+          </small>
+        </div>
+
         <div class="auth-form-group">
           <label for="auth-password">Password</label>
           <input type="password" id="auth-password" class="auth-input" placeholder="Masukkan password" required autocomplete="current-password">
         </div>
 
+        <div id="row-forgot-link" style="text-align: right; margin-top: -0.4rem; margin-bottom: 0.9rem;">
+          <a href="#" id="link-forgot-password" style="font-size: 0.8rem; color: var(--olive-green); font-weight: 700; text-decoration: none;">Lupa kata sandi?</a>
+        </div>
+
         <!-- Khusus Pendaftaran: Wajib Memasukkan Kode Akses Dari Admin -->
         <div class="auth-form-group" id="group-access-code" style="display: none;">
           <label for="auth-access-code">Kode Akses Pendaftaran (Dari Dosen / Admin)</label>
-          <input type="text" id="auth-access-code" class="auth-input" placeholder="Contoh: KELAS-32-DEMO" style="text-transform: uppercase; font-family: monospace; letter-spacing: 1px; font-weight: 700; border-color: rgba(139, 92, 246, 0.4);">
-          <small style="color: #94a3b8; font-size: 0.75rem; display: block; margin-top: 0.35rem;">
+          <input type="text" id="auth-access-code" class="auth-input" placeholder="Contoh: KELAS-32-DEMO" style="text-transform: uppercase; font-family: monospace; letter-spacing: 1px; font-weight: 700; border-color: var(--sand-cream);">
+          <small style="color: var(--text-olive-muted); font-size: 0.75rem; display: block; margin-top: 0.35rem;">
             🔑 Siswa wajib memasukkan kode kelas berkuota yang digenerate oleh Admin/Dosen di Dashboard.
           </small>
         </div>
@@ -397,11 +564,60 @@
         <button type="submit" class="btn-auth-submit" id="btn-auth-submit">Masuk ke VirtualClicker</button>
       </form>
 
+      <!-- Panel Lupa Kata Sandi (Pemulihan via Email) -->
+      <div id="forgot-form-container" style="display: none;">
+        <!-- Step 1: Input Email -->
+        <form id="form-forgot-step1">
+          <div class="auth-form-group">
+            <label for="forgot-input-email">Alamat Email Akun Terdaftar</label>
+            <input type="email" id="forgot-input-email" class="auth-input" placeholder="Masukkan email Anda" required autocomplete="email">
+            <small style="color: var(--text-olive-muted); font-size: 0.75rem; display: block; margin-top: 0.35rem;">
+              Kami akan mengirimkan kode verifikasi 6 digit sebagai kartu akses pemulihan sandi Anda.
+            </small>
+          </div>
+          <button type="submit" class="btn-auth-submit" id="btn-submit-forgot-step1">
+            Kirim Kode Verifikasi ke Email ➔
+          </button>
+          <div style="text-align: center; margin-top: 1rem;">
+            <a href="#" id="link-back-to-login" style="font-size: 0.82rem; color: var(--text-olive-muted); text-decoration: none; font-weight: 700;">⬅ Kembali ke Halaman Masuk</a>
+          </div>
+        </form>
+
+        <!-- Step 2: Masukkan Kode & Buat Sandi Baru -->
+        <form id="form-forgot-step2" style="display: none;">
+          <div style="background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: var(--text-olive);">
+            <span>✉️ Kode akses 6-digit dikirim ke: <strong id="forgot-target-email"></strong></span>
+          </div>
+
+          <div class="auth-form-group">
+            <label for="forgot-input-code">Kode Verifikasi (6 Digit)</label>
+            <input type="text" id="forgot-input-code" class="auth-input" placeholder="123456" maxlength="8" required style="font-family: var(--font-mono); font-size: 1.25rem; letter-spacing: 4px; text-align: center; font-weight: 800;">
+          </div>
+
+          <div class="auth-form-group">
+            <label for="forgot-new-password">Kata Sandi Baru</label>
+            <input type="password" id="forgot-new-password" class="auth-input" placeholder="Minimal 6 karakter" required minlength="6" autocomplete="new-password">
+          </div>
+
+          <div class="auth-form-group">
+            <label for="forgot-confirm-password">Ulangi Kata Sandi Baru</label>
+            <input type="password" id="forgot-confirm-password" class="auth-input" placeholder="Ulangi kata sandi baru" required minlength="6" autocomplete="new-password">
+          </div>
+
+          <button type="submit" class="btn-auth-submit" id="btn-submit-forgot-step2">
+            Simpan Kata Sandi Baru ➔
+          </button>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; font-size: 0.8rem;">
+            <a href="#" id="link-resend-code" style="color: var(--olive-green); font-weight: 700; text-decoration: none;">🔄 Kirim Ulang Kode</a>
+            <a href="#" id="link-back-to-login-step2" style="color: var(--text-olive-muted); text-decoration: none; font-weight: 600;">Batal & Kembali</a>
+          </div>
+        </form>
+      </div>
+
       <div class="auth-hint">
-        Akun Utama Administrator:<br>
-        <strong>Username:</strong> TRICKSTER &nbsp;|&nbsp; <strong>Password:</strong> tahunbaru2025<br>
-        <small style="color: #64748b; margin-top: 4px; display: inline-block;">Siswa/peserta mendaftar menggunakan kode undangan yang dibuat oleh admin.</small>
-        <div style="margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.72rem; color: #94a3b8; font-weight: 600;">
+        <small style="color: var(--text-olive-muted); display: inline-block;">Siswa/peserta mendaftar menggunakan kode undangan yang dibuat oleh admin.</small>
+        <div style="margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px solid var(--sand-cream); font-size: 0.72rem; color: var(--text-olive-subtle); font-weight: 600;">
           © 21/10/2026 - Siddiq Wijaya
         </div>
       </div>
@@ -419,7 +635,7 @@
       </div>
 
       <div class="modal-body">
-        <div style="background: rgba(0, 212, 255, 0.08); border: 1px solid rgba(0, 212, 255, 0.3); border-radius: 10px; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: #cbd5e1; display: flex; align-items: center; justify-content: space-between;">
+        <div style="background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 10px; padding: 0.9rem 1.25rem; margin-bottom: 1.25rem; font-size: 0.85rem; color: var(--text-olive); display: flex; align-items: center; justify-content: space-between;">
           <div>
             <strong>🛡️ Kebijakan Privasi & Kapasitas Server:</strong><br>
             Berkas tugas yang Anda unggah akan tersimpan aman dan <strong>otomatis terhapus setelah 3 hari (72 jam)</strong>.
@@ -428,32 +644,32 @@
         </div>
 
         <!-- Form Unggah Berkas Baru -->
-        <div class="upload-assignment-box" style="border: 2px dashed rgba(0, 212, 255, 0.4); border-radius: 12px; padding: 1.5rem; text-align: center; background: rgba(10, 18, 36, 0.6); margin-bottom: 1.5rem;">
+        <div class="upload-assignment-box" style="border: 2px dashed var(--sand-cream); border-radius: 12px; padding: 1.5rem; text-align: center; background: var(--bg-surface-warm); margin-bottom: 1.5rem;">
           <input type="file" id="assignment-file-input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" style="display: none;">
           <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">📤</div>
-          <h4 style="color: #f8fafc; margin-bottom: 0.4rem; font-size: 1.05rem;">Unggah Materi Tugas Presentasi Baru</h4>
-          <p style="color: #94a3b8; font-size: 0.82rem; margin-bottom: 1rem;">Mendukung: <strong>PDF, PPTX (PowerPoint), DOCX (Word), XLSX (Excel)</strong> • Maksimal 50MB</p>
+          <h4 style="color: var(--text-olive-dark); margin-bottom: 0.4rem; font-size: 1.05rem;">Unggah Materi Tugas Presentasi Baru</h4>
+          <p style="color: var(--text-olive-muted); font-size: 0.82rem; margin-bottom: 1rem;">Mendukung: <strong>PDF, PPTX (PowerPoint), DOCX (Word), XLSX (Excel)</strong> • Maksimal 50MB</p>
           <button type="button" class="btn-role-action btn-host" id="btn-trigger-upload" style="padding: 0.6rem 1.4rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem; width: auto; margin: 0 auto;">
             <span>➕</span> Pilih Berkas dari Laptop
           </button>
-          <div id="upload-status" style="margin-top: 0.75rem; font-size: 0.85rem; font-weight: 700; color: #00d4ff; display: none;"></div>
+          <div id="upload-status" style="margin-top: 0.75rem; font-size: 0.85rem; font-weight: 700; color: var(--olive-green); display: none;"></div>
         </div>
 
         <!-- Tabel Daftar Berkas Tugas Tersimpan -->
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
-          <h4 style="color: #f8fafc; font-size: 0.95rem;">📋 Berkas Tersimpan di Akun Anda:</h4>
-          <button id="btn-refresh-my-files" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #38bdf8; padding: 0.3rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">🔄 Segarkan</button>
+          <h4 style="color: var(--text-olive-dark); font-size: 0.95rem;">📋 Berkas Tersimpan di Akun Anda:</h4>
+          <button id="btn-refresh-my-files" style="background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.3rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">🔄 Segarkan</button>
         </div>
 
-        <div style="max-height: 280px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
+        <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--sand-cream); border-radius: 8px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
             <thead>
-              <tr style="background: rgba(15, 23, 42, 0.9); border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left;">
-                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Format</th>
-                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Nama Berkas</th>
-                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Ukuran</th>
-                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Sisa Waktu</th>
-                <th style="padding: 0.6rem 0.85rem; color: #94a3b8;">Aksi</th>
+              <tr style="background: var(--bg-surface-warm); border-bottom: 1px solid var(--sand-cream); text-align: left;">
+                <th style="padding: 0.6rem 0.85rem; color: var(--olive-green);">Format</th>
+                <th style="padding: 0.6rem 0.85rem; color: var(--olive-green);">Nama Berkas</th>
+                <th style="padding: 0.6rem 0.85rem; color: var(--olive-green);">Ukuran</th>
+                <th style="padding: 0.6rem 0.85rem; color: var(--olive-green);">Sisa Waktu</th>
+                <th style="padding: 0.6rem 0.85rem; color: var(--olive-green);">Aksi</th>
               </tr>
             </thead>
             <tbody id="my-files-tbody">
@@ -471,6 +687,7 @@
   <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.1/dist/docx-preview.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/host.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/host.js"></script>
 </body>
 </html>

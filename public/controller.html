@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>VirtualClicker - Smartphone Controller</title>
-  <link rel="stylesheet" href="/css/controller.css">
+  <link rel="stylesheet" href="css/controller.css">
+  <link rel="stylesheet" href="css/dialog.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><circle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23ef4444%22/></svg>">
 </head>
 <body>
@@ -14,12 +15,18 @@
     <!-- Top App Header -->
     <header>
       <div class="brand">
-        <div class="brand-dot"></div>
+        <svg class="brand-beacon-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+        </svg>
         <span class="brand-name">VirtualClicker</span>
         <span class="room-badge" id="room-badge">----</span>
       </div>
       <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <a href="/" class="btn-switch-to-host" title="Beralih ke Layar Laptop / Host">🖥️ Host</a>
+        <a href="index.html" class="btn-switch-to-host" title="Beralih ke Layar Laptop / Host">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Host</span>
+        </a>
         <div class="status-pill">
           <span class="dot" id="socket-dot"></span>
           <span id="socket-status">Menghubungkan...</span>
@@ -30,21 +37,21 @@
     <!-- iOS / Permission Alert Banner -->
     <div id="alert-banner">
       <span id="alert-text">Sensor gerak memerlukan izin.</span>
-      <button id="btn-request-permission" style="margin-left:8px; padding:2px 8px; border-radius:4px; border:none; background:#000; color:#fff; font-size:11px; font-weight:700;">Izinkan</button>
+      <button id="btn-request-permission" style="margin-left:8px; padding:3px 10px; border-radius:6px; border:none; background:var(--olive-green); color:var(--bg-ivory); font-size:11px; font-weight:700;">Izinkan</button>
     </div>
 
     <!-- Presentation Timer Assistant Section -->
     <section id="timer-section">
       <div class="timer-row">
         <div>
-          <span style="font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; font-weight: 700;">Durasi UAS</span>
+          <span style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em;">Durasi UAS</span>
           <div class="timer-digits" id="timer-display">10:00</div>
         </div>
         <div class="timer-controls">
           <button class="btn-mini" data-time="300">5m</button>
           <button class="btn-mini" data-time="600">10m</button>
           <button class="btn-mini" data-time="900">15m</button>
-          <button class="btn-mini" id="btn-timer-toggle" style="background:#3b82f6; border-color:#3b82f6; font-weight:700;">▶ Mulai</button>
+          <button class="btn-mini" id="btn-timer-toggle" style="background:var(--olive-green); border-color:var(--olive-green); color:var(--bg-ivory); font-weight:700;">▶ Mulai</button>
           <button class="btn-mini" id="btn-timer-reset">↺</button>
         </div>
       </div>
@@ -56,10 +63,12 @@
     <!-- Mode Switch Tabs (Adaptive Dual-Mode) -->
     <nav class="tabs-mode">
       <button class="tab-btn active" id="tab-gyro" data-mode="gyro">
-        <span>🪄</span> Air Pointer (Gyro)
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 4V2m0 16v-2m7-7h-2M4 11H2m15.5 6.5l-1.5-1.5M7 7L5.5 5.5m0 11.5L7 15.5m9-8.5l1.5-1.5M2 22l10-10"/></svg>
+        <span>Air Pointer (Gyro)</span>
       </button>
       <button class="tab-btn" id="tab-trackpad" data-mode="trackpad">
-        <span>📱</span> Virtual Trackpad
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><circle cx="12" cy="11" r="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>Virtual Trackpad</span>
       </button>
     </nav>
 
@@ -84,19 +93,30 @@
         </div>
 
         <div id="air-aim-button">
-          <div class="aim-icon">🎯</div>
+          <div class="aim-reticle-wrap">
+            <svg class="aim-reticle-svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="28" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.6"/>
+              <circle cx="32" cy="32" r="17" stroke="currentColor" stroke-width="1.8" opacity="0.8"/>
+              <circle cx="32" cy="32" r="6" fill="currentColor"/>
+              <line x1="32" y1="2" x2="32" y2="11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="32" y1="53" x2="32" y2="62" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="2" y1="32" x2="11" y2="32" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="53" y1="32" x2="62" y2="32" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
           <div class="aim-text" id="aim-text">Tahan Untuk Mengarahkan</div>
           <div class="aim-hint" id="aim-hint">Arahkan ujung atas HP (kamera) ke layar proyektor</div>
         </div>
 
         <div class="gyro-toolbar">
           <button class="btn-secondary" id="btn-recenter" title="Set titik tengah pointer">
-            <span>🎯</span> Recenter
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+            <span>Recenter</span>
           </button>
           <button class="btn-secondary" id="btn-toggle-laser-lock">
             <span id="laser-lock-icon">🔓</span> <span id="laser-lock-text">Hold Mode</span>
           </button>
-          <button class="btn-secondary" id="btn-toggle-sensitivity" style="flex: 0 0 70px;" title="Sensitivitas Pointer">
+          <button class="btn-secondary" id="btn-toggle-sensitivity" style="flex: 0 0 76px;" title="Sensitivitas Pointer">
             <span id="sens-label">⚡ 1.5x</span>
           </button>
         </div>
@@ -116,34 +136,64 @@
 
     </main>
 
+    <!-- Annotation & Digital Ink Toolbar (Pena & Stabilo) -->
+    <section id="annotation-bar">
+      <div class="anno-tools">
+        <button class="btn-anno-tool active" id="tool-laser" data-tool="laser" title="Laser Pointer">
+          <span>🔴</span><span>Laser</span>
+        </button>
+        <button class="btn-anno-tool" id="tool-pen" data-tool="pen" title="Pena Gambar">
+          <span>✏️</span><span>Pena</span>
+        </button>
+        <button class="btn-anno-tool" id="tool-highlighter" data-tool="highlighter" title="Stabilo Sorot">
+          <span>🖍️</span><span>Stabilo</span>
+        </button>
+      </div>
+      <div class="anno-colors" id="anno-colors">
+        <button class="color-swatch active" data-color="#ef4444" style="background:#ef4444;" title="Merah"></button>
+        <button class="color-swatch" data-color="#facc15" style="background:#facc15;" title="Kuning"></button>
+        <button class="color-swatch" data-color="#10b981" style="background:#10b981;" title="Hijau"></button>
+        <button class="color-swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Biru"></button>
+      </div>
+      <div class="anno-actions">
+        <button class="btn-anno-act" id="btn-anno-undo" title="Undo Coretan Terakhir">↩️</button>
+        <button class="btn-anno-act" id="btn-anno-clear" title="Hapus Semua Coretan Slide Ini">🧹</button>
+      </div>
+    </section>
+
     <!-- Quick Actions Sub-Bar -->
     <section id="action-sub-bar">
       <button class="btn-action-pill" id="btn-action-blank">
-        <span>⬛</span> Layar Gelap
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+        <span>Layar Gelap</span>
       </button>
       <button class="btn-action-pill" id="btn-action-spotlight">
-        <span>🔦</span> Spotlight
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        <span>Spotlight</span>
       </button>
       <button class="btn-action-pill" id="btn-action-ping">
-        <span>💥</span> Ping Highlight
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        <span>Ping</span>
       </button>
       <button class="btn-action-pill" id="btn-action-color">
-        <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#00f0ff; box-shadow:0 0 6px #00f0ff;" id="color-preview-dot"></span> Warna
+        <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--olive-green); box-shadow:0 0 6px rgba(74,82,64,0.4);" id="color-preview-dot"></span> Warna
       </button>
     </section>
 
     <!-- Primary Slide Navigation Bar -->
     <footer id="slide-nav-bar">
       <button class="btn-nav btn-prev" id="btn-slide-prev">
-        <span>⬅</span> Prev
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        <span>Prev</span>
       </button>
       <button class="btn-nav btn-next" id="btn-slide-next">
-        <span>Next</span> <span>➡</span>
+        <span>Next</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </footer>
 
     <!-- App Creator Credit -->
-    <div style="text-align:center; font-size:0.68rem; color:#64748b; padding:0.25rem 0; flex-shrink:0;">
+    <div style="text-align:center; font-size:0.68rem; color:var(--text-subtle); padding:0.25rem 0; flex-shrink:0;">
       © 21/10/2026 - Siddiq Wijaya
     </div>
 
@@ -154,8 +204,8 @@
         <p>Masukkan 4 karakter Kode Ruangan yang tertera di layar laptop proyektor:</p>
         <input type="text" id="input-room" class="room-input" placeholder="ABCD" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters">
         <button class="btn-submit-room" id="btn-submit-join">Koneksikan Sekarang</button>
-        <a href="/" style="display:block; text-align:center; color:#94a3b8; font-size:0.82rem; margin-top:1rem; text-decoration:none;">⬅ Kembali ke Layar Laptop / Menu Awal</a>
-        <div style="text-align:center; font-size:0.7rem; color:#64748b; margin-top:0.75rem;">
+        <a href="index.html" style="display:block; text-align:center; color:var(--text-muted); font-size:0.82rem; margin-top:1rem; text-decoration:none;">⬅ Kembali ke Layar Laptop / Menu Awal</a>
+        <div style="text-align:center; font-size:0.7rem; color:var(--text-subtle); margin-top:0.75rem;">
           © 21/10/2026 - Siddiq Wijaya
         </div>
       </div>
@@ -164,6 +214,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/controller.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/controller.js"></script>
 </body>
 </html>

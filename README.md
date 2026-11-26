@@ -14,7 +14,7 @@
    - Sesi otomatis **DIKUNCI (`🔒`)** setelah remote smartphone terhubung sehingga tidak dapat dibajak peserta lain.
    - Proteksi rate limiting & blokir otomatis jika ada tebakan kode salah berulang.
 3. **Sistem Akun & Dashboard Admin Kelas:**
-   - **Admin Tunggal:** Username `TRICKSTER` | Password `tahunbaru2025`.
+   - **Admin Tunggal:** Username `ADMIN` | Password `Siddiq310808`.
    - **Generator Kode Akses Kelas:** Admin dapat membuat kode pendaftaran berkuota (misal kuota 32 siswa). Siswa tidak bisa mendaftar tanpa kode yang dibuat admin.
    - **Folder Database Siswa:** Setiap kode menjadi folder database untuk melihat daftar akun siswa yang mendaftar dan memantau sisa kuota.
    - **Live Monitoring Real-Time:** Admin dapat memantau status online/offline siswa dan melihat langsung apa yang sedang dipresentasikan siswanya (nomor slide, judul PDF / Google Slides, status remote HP).
@@ -97,8 +97,8 @@ Aplikasi VirtualClicker dilengkapi arsitektur **Hybrid Cloud Database**:
 1. **Masuk Sebagai Admin:**
    - Buka `http://localhost:3000`
    - Masukkan kredensial:
-     - **Username:** `TRICKSTER`
-     - **Password:** `tahunbaru2025`
+     - **Username:** `ADMIN`
+     - **Password:** `Siddiq310808`
    - Setelah masuk, klik tombol ungu **👑 Panel Admin** di pojok kiri atas untuk membuka dashboard administrator (`http://localhost:3000/admin.html`).
 
 2. **Membuat Kode Akses Kelas untuk Siswa:**
@@ -214,7 +214,7 @@ git push -u origin main
 VirtualClicker/
 ├── server.js              # Server Express, Socket.io, API Admin & Live Broadcasting
 ├── auth.js                # Sistem autentikasi, enkripsi PBKDF2, & manajemen kode kuota
-├── users.json             # Basis data akun (Admin: TRICKSTER)
+├── users.json             # Basis data akun (Admin: ADMIN)
 ├── access_codes.json      # Basis data folder kode kelas & kuota
 ├── package.json           # Dependensi & konfigurasi npm
 ├── .gitignore             # Mengabaikan node_modules dan file temporary

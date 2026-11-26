@@ -34,6 +34,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // Trackpad Controls
   const trackpadArea = document.getElementById('trackpad-area');
   const trackpadIndicator = document.getElementById('trackpad-indicator');
+  const trackpadHint = trackpadArea ? trackpadArea.querySelector('.trackpad-hint') : null;
+  const aimText = document.getElementById('aim-text');
+  const aimHint = document.getElementById('aim-hint');
+
+  // Annotation Toolbar Elements
+  const annoToolBtns = document.querySelectorAll('.btn-anno-tool');
+  const colorSwatches = document.querySelectorAll('.color-swatch');
+  const btnAnnoUndo = document.getElementById('btn-anno-undo');
+  const btnAnnoClear = document.getElementById('btn-anno-clear');
 
   // Slide & Quick Action Buttons
   const btnSlidePrev = document.getElementById('btn-slide-prev');
@@ -55,6 +64,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let isLaserActive = false;
   let isLaserLockedOn = false;
   let spotlightActive = false;
+
+  // Live Annotation State
+  let activeTool = 'laser'; // 'laser' | 'pen' | 'highlighter'
+  let activeInkColor = '#ef4444';
+  let activeStrokeId = null;
+  let isDrawingNow = false;
+  let isTrackpadMouseDown = false;
   
   // Normalized pointer coordinates [0.0 - 1.0]
   let pointerCoords = { x: 0.5, y: 0.5 };
@@ -127,7 +143,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res.token) currentToken = res.token;
         triggerHaptic([30, 50, 30]);
       } else {
-        alert(res ? res.message : 'Gagal menghubungkan ke ruangan');
+        showAlertDialog({
+          title: 'Koneksi Gagal',
+          message: res ? res.message : 'Gagal menghubungkan ke ruangan presentasi.',
+          type: 'danger'
+        });
         modalJoin.classList.remove('hidden');
       }
     });
@@ -145,7 +165,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   socket.on('host_disconnected', () => {
-    alert('Host laptop telah menutup presentasi.');
+    showAlertDialog({
+      title: 'Presentasi Berakhir',
+      message: 'Host laptop telah menutup sesi presentasi.',
+      type: 'info'
+    });
     socketDot.classList.remove('connected');
     socketStatus.textContent = 'Host Tutup';
   });
@@ -353,20 +377,130 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Mode A: Tombol Arahkan Laser (Hold to Aim)
+  // ==========================================
+  // LIVE ANNOTATION & INK ENGINE (Pena & Stabilo)
+  // ==========================================
+  function setAnnotationTool(tool) {
+    if (isDrawingNow) endStroke();
+    activeTool = tool;
+    triggerHaptic(22);
+
+    annoToolBtns.forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+
+    trackpadArea.classList.remove('pen-mode', 'highlighter-mode');
+    airAimButton.classList.remove('pen-mode', 'highlighter-mode');
+
+    if (tool === 'pen') {
+      trackpadArea.classList.add('pen-mode');
+      airAimButton.classList.add('pen-mode');
+      if (aimText) aimText.textContent = 'Tahan Untuk Menggambar ✏️';
+      if (aimHint) aimHint.textContent = 'Gerakkan HP sambil menahan tombol untuk mencoret slide';
+      if (trackpadHint) trackpadHint.innerHTML = '<strong>Mode Pena Aktif ✏️</strong><br>Usap layar untuk menggambar langsung di slide proyektor.';
+      // Matikan lock laser agar tidak mencoret tanpa sengaja
+      if (isLaserLockedOn) btnToggleLaserLock.click();
+    } else if (tool === 'highlighter') {
+      trackpadArea.classList.add('highlighter-mode');
+      airAimButton.classList.add('highlighter-mode');
+      if (aimText) aimText.textContent = 'Tahan Untuk Sorot Stabilo 🖍️';
+      if (aimHint) aimHint.textContent = 'Gerakkan HP untuk menandai teks penting dengan stabilo';
+      if (trackpadHint) trackpadHint.innerHTML = '<strong>Mode Stabilo Aktif 🖍️</strong><br>Usap area untuk menyorot teks atau grafik di proyektor.';
+      if (isLaserLockedOn) btnToggleLaserLock.click();
+    } else {
+      if (aimText) aimText.textContent = 'Tahan Untuk Mengarahkan';
+      if (aimHint) aimHint.textContent = 'Arahkan ujung atas HP (kamera) ke layar proyektor';
+      if (trackpadHint) trackpadHint.innerHTML = '<strong>Area Sentuh Layar</strong><br>Geser jempol untuk mengarahkan laser.<br>Ketuk 1x untuk efek sorotan (Ping).';
+    }
+
+    if (trackpadIndicator) {
+      trackpadIndicator.style.borderColor = tool === 'laser' ? 'var(--olive-green)' : activeInkColor;
+    }
+  }
+
+  annoToolBtns.forEach(btn => {
+    btn.addEventListener('click', () => setAnnotationTool(btn.dataset.tool));
+  });
+
+  colorSwatches.forEach(swatch => {
+    swatch.addEventListener('click', () => {
+      colorSwatches.forEach(s => s.classList.remove('active'));
+      swatch.classList.add('active');
+      activeInkColor = swatch.dataset.color;
+      triggerHaptic(18);
+      if (activeTool === 'laser') {
+        setAnnotationTool('pen');
+      } else if (trackpadIndicator) {
+        trackpadIndicator.style.borderColor = activeInkColor;
+      }
+      if (colorPreviewDot) colorPreviewDot.style.background = activeInkColor;
+      socket.emit('pointer_style', {
+        color: activeInkColor,
+        glowColor: activeInkColor
+      });
+    });
+  });
+
+  if (btnAnnoUndo) {
+    btnAnnoUndo.addEventListener('click', () => {
+      triggerHaptic(25);
+      socket.emit('draw_undo', {});
+    });
+  }
+
+  if (btnAnnoClear) {
+    btnAnnoClear.addEventListener('click', () => {
+      triggerHaptic([35, 30, 35]);
+      socket.emit('draw_clear', {});
+    });
+  }
+
+  function startStroke() {
+    if (activeTool === 'laser') return;
+    activeStrokeId = 'str_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    isDrawingNow = true;
+    const isHigh = activeTool === 'highlighter';
+    socket.emit('draw_start', {
+      strokeId: activeStrokeId,
+      tool: activeTool,
+      color: activeInkColor,
+      width: isHigh ? 0.022 : 0.0042,
+      alpha: isHigh ? 0.36 : 1.0,
+      x: pointerCoords.x,
+      y: pointerCoords.y
+    });
+  }
+
+  function moveStroke() {
+    if (!isDrawingNow || !activeStrokeId || activeTool === 'laser') return;
+    socket.emit('draw_move', {
+      strokeId: activeStrokeId,
+      x: pointerCoords.x,
+      y: pointerCoords.y
+    });
+  }
+
+  function endStroke() {
+    if (!isDrawingNow || !activeStrokeId) return;
+    socket.emit('draw_end', { strokeId: activeStrokeId });
+    isDrawingNow = false;
+    activeStrokeId = null;
+  }
+
+  // Mode A: Tombol Arahkan Laser / Gambar (Hold to Aim/Draw)
   function startAiming(e) {
     if (e) e.preventDefault();
-    if (isLaserLockedOn) return;
+    if (isLaserLockedOn && activeTool === 'laser') return;
     isLaserActive = true;
     airAimButton.classList.add('aiming');
     triggerHaptic(25);
     socket.emit('pointer_toggle', { active: true });
-    emitPointerMove();
+    if (activeTool !== 'laser') startStroke();
+    emitPointerMove(true);
   }
 
   function stopAiming(e) {
     if (e) e.preventDefault();
-    if (isLaserLockedOn) return;
+    if (isDrawingNow) endStroke();
+    if (isLaserLockedOn && activeTool === 'laser') return;
     isLaserActive = false;
     airAimButton.classList.remove('aiming');
     socket.emit('pointer_toggle', { active: false });
@@ -377,56 +511,50 @@ document.addEventListener('DOMContentLoaded', () => {
   airAimButton.addEventListener('mousedown', startAiming);
   airAimButton.addEventListener('mouseup', stopAiming);
 
-  // Mode B: Virtual Trackpad Touch Handlers
-  trackpadArea.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    const touch = e.touches[0];
+  // Mode B: Virtual Trackpad Shared Touch & Mouse Handlers
+  function handleTrackpadStart(clientX, clientY) {
     const rect = trackpadArea.getBoundingClientRect();
-    
-    trackpadLastTouch.x = touch.clientX;
-    trackpadLastTouch.y = touch.clientY;
+    trackpadLastTouch.x = clientX;
+    trackpadLastTouch.y = clientY;
     trackpadLastTouch.startTime = Date.now();
 
     trackpadIndicator.style.display = 'block';
-    trackpadIndicator.style.left = `${touch.clientX - rect.left}px`;
-    trackpadIndicator.style.top = `${touch.clientY - rect.top}px`;
+    trackpadIndicator.style.left = `${clientX - rect.left}px`;
+    trackpadIndicator.style.top = `${clientY - rect.top}px`;
 
     isLaserActive = true;
     socket.emit('pointer_toggle', { active: true });
-  }, { passive: false });
+    if (activeTool !== 'laser') startStroke();
+  }
 
-  trackpadArea.addEventListener('touchmove', (e) => {
-    e.preventDefault();
-    const touch = e.touches[0];
+  function handleTrackpadMove(clientX, clientY) {
     const rect = trackpadArea.getBoundingClientRect();
+    const dx = (clientX - trackpadLastTouch.x) * trackpadSensitivity;
+    const dy = (clientY - trackpadLastTouch.y) * trackpadSensitivity;
 
-    const dx = (touch.clientX - trackpadLastTouch.x) * trackpadSensitivity;
-    const dy = (touch.clientY - trackpadLastTouch.y) * trackpadSensitivity;
-
-    trackpadLastTouch.x = touch.clientX;
-    trackpadLastTouch.y = touch.clientY;
+    trackpadLastTouch.x = clientX;
+    trackpadLastTouch.y = clientY;
 
     pointerCoords.x = Math.max(0.01, Math.min(0.99, pointerCoords.x + dx));
     pointerCoords.y = Math.max(0.01, Math.min(0.99, pointerCoords.y + dy));
 
-    trackpadIndicator.style.left = `${touch.clientX - rect.left}px`;
-    trackpadIndicator.style.top = `${touch.clientY - rect.top}px`;
+    trackpadIndicator.style.left = `${clientX - rect.left}px`;
+    trackpadIndicator.style.top = `${clientY - rect.top}px`;
 
     emitPointerMove();
-  }, { passive: false });
+  }
 
-  trackpadArea.addEventListener('touchend', (e) => {
-    e.preventDefault();
+  function handleTrackpadEnd() {
     trackpadIndicator.style.display = 'none';
 
-    // Deteksi Tap (durasi < 200ms) untuk Ping Ripple
+    if (isDrawingNow) endStroke();
+
     const touchDuration = Date.now() - trackpadLastTouch.startTime;
-    if (touchDuration < 200) {
+    if (touchDuration < 200 && activeTool === 'laser') {
       triggerPing();
     }
 
     if (!isLaserLockedOn) {
-      // Tunggu jeda singkat sebelum mematikan laser agar posisi akhir tetap terbaca
       setTimeout(() => {
         if (!isLaserActive) {
           socket.emit('pointer_toggle', { active: false });
@@ -434,19 +562,54 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 500);
       isLaserActive = false;
     }
+  }
+
+  trackpadArea.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    handleTrackpadStart(t.clientX, t.clientY);
   }, { passive: false });
 
-  // Throttle Emit Pointer Move ke Server
+  trackpadArea.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const t = e.touches[0];
+    handleTrackpadMove(t.clientX, t.clientY);
+  }, { passive: false });
+
+  trackpadArea.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    handleTrackpadEnd();
+  }, { passive: false });
+
+  trackpadArea.addEventListener('mousedown', (e) => {
+    isTrackpadMouseDown = true;
+    handleTrackpadStart(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isTrackpadMouseDown) return;
+    handleTrackpadMove(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isTrackpadMouseDown) return;
+    isTrackpadMouseDown = false;
+    handleTrackpadEnd();
+  });
+
+  // Throttle Emit Pointer Move ke Server (60Hz)
   let lastEmitTime = 0;
-  function emitPointerMove() {
+  function emitPointerMove(force = false) {
     const now = Date.now();
-    // 60Hz rate limit (setiap ~16ms)
-    if (now - lastEmitTime > 16) {
+    if (force || now - lastEmitTime > 16) {
       socket.emit('pointer_move', {
         x: pointerCoords.x,
         y: pointerCoords.y,
         active: isLaserActive || isLaserLockedOn
       });
+      if (isDrawingNow) {
+        moveStroke();
+      }
       lastEmitTime = now;
     }
   }

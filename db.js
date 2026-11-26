@@ -33,6 +33,10 @@ const dbState = {
 const UserSchema = new mongoose.Schema({
   usernameKey: { type: String, required: true, unique: true }, // lowercase
   username: { type: String, required: true },
+  email: { type: String, default: null },
+  emailKey: { type: String, default: null },
+  resetCode: { type: String, default: null },
+  resetCodeExpires: { type: Date, default: null },
   salt: { type: String, required: true },
   hash: { type: String, required: true },
   role: { type: String, default: 'student' },
@@ -176,11 +180,11 @@ function localSaveAssignments(list) {
 
 function localResetToAdminOnly() {
   const adminSalt = crypto.randomBytes(16).toString('hex');
-  const adminHash = hashPassword('tahunbaru2025', adminSalt);
+  const adminHash = hashPassword('Siddiq310808', adminSalt);
 
   const initialUsers = {
-    trickster: {
-      username: 'TRICKSTER',
+    admin: {
+      username: 'ADMIN',
       salt: adminSalt,
       hash: adminHash,
       role: 'admin',
@@ -251,21 +255,54 @@ async function seedAndMigrateToMongo() {
   if (dbState.mode !== 'mongodb') return;
 
   try {
-    const adminExists = await UserModel.findOne({ usernameKey: 'trickster' });
-    if (!adminExists) {
-      const adminSalt = crypto.randomBytes(16).toString('hex');
-      const adminHash = hashPassword('tahunbaru2025', adminSalt);
+    // Hapus akun lama TRICKSTER jika ada di MongoDB
+    try {
+      await UserModel.deleteMany({
+        $or: [
+          { usernameKey: 'trickster' },
+          { username: { $regex: /^trickster$/i } }
+        ]
+      });
+    } catch (e) {
+      console.warn('MongoDB remove old trickster admin notice:', e.message);
+    }
 
+    // Pastikan Akun Admin ADMIN dengan password Siddiq310808 ada dan selalu sinkron
+    const adminSalt = crypto.randomBytes(16).toString('hex');
+    const adminHash = hashPassword('Siddiq310808', adminSalt);
+
+    const existingAdmin = await UserModel.findOne({
+      $or: [
+        { usernameKey: 'admin' },
+        { username: { $regex: /^admin$/i } }
+      ]
+    });
+
+    if (!existingAdmin) {
       await UserModel.create({
-        usernameKey: 'trickster',
-        username: 'TRICKSTER',
+        usernameKey: 'admin',
+        username: 'ADMIN',
         salt: adminSalt,
         hash: adminHash,
         role: 'admin',
         classCode: null,
         createdAt: new Date()
       });
-      console.log('[DATABASE] 👤 Akun Admin TRICKSTER otomatis dibuat di MongoDB Atlas!');
+      console.log('[DATABASE] 👤 Akun Admin ADMIN otomatis dibuat di MongoDB Atlas!');
+    } else {
+      await UserModel.updateOne(
+        { _id: existingAdmin._id },
+        {
+          $set: {
+            username: 'ADMIN',
+            usernameKey: 'admin',
+            salt: adminSalt,
+            hash: adminHash,
+            role: 'admin'
+          }
+        }
+      );
+      console.log('[DATABASE] 👤 Akun Admin ADMIN disinkronkan di MongoDB Atlas!');
     }
 
     const codeCount = await AccessCodeModel.countDocuments();
@@ -313,6 +350,10 @@ async function getUser(username) {
       return {
         usernameKey: doc.usernameKey,
         username: doc.username,
+        email: doc.email || null,
+        emailKey: doc.emailKey || null,
+        resetCode: doc.resetCode || null,
+        resetCodeExpires: doc.resetCodeExpires || null,
         salt: doc.salt,
         hash: doc.hash,
         role: doc.role,
@@ -327,13 +368,98 @@ async function getUser(username) {
   return users[cleanKey] || null;
 }
 
+async function getUserByEmail(email) {
+  const cleanEmailKey = (email || '').trim().toLowerCase();
+  if (!cleanEmailKey) return null;
+
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      const doc = await UserModel.findOne({ emailKey: cleanEmailKey });
+      if (!doc) return null;
+      return {
+        usernameKey: doc.usernameKey,
+        username: doc.username,
+        email: doc.email || null,
+        emailKey: doc.emailKey || null,
+        resetCode: doc.resetCode || null,
+        resetCodeExpires: doc.resetCodeExpires || null,
+        salt: doc.salt,
+        hash: doc.hash,
+        role: doc.role,
+        classCode: doc.classCode,
+        createdAt: doc.createdAt
+      };
+    } catch (e) {
+      console.warn('MongoDB getUserByEmail error, fallback local:', e.message);
+    }
+  }
+
+  const users = localLoadUsers();
+  for (const k of Object.keys(users)) {
+    const u = users[k];
+    if (u.emailKey === cleanEmailKey || (u.email && u.email.trim().toLowerCase() === cleanEmailKey)) {
+      return u;
+    }
+  }
+  return null;
+}
+
+async function savePasswordResetCode(username, code, expires) {
+  const cleanKey = (username || '').trim().toLowerCase();
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      await UserModel.updateOne(
+        { usernameKey: cleanKey },
+        { $set: { resetCode: code, resetCodeExpires: expires } }
+      );
+    } catch (e) {
+      console.warn('MongoDB savePasswordResetCode error:', e.message);
+    }
+  }
+
+  const users = localLoadUsers();
+  if (users[cleanKey]) {
+    users[cleanKey].resetCode = code;
+    users[cleanKey].resetCodeExpires = expires instanceof Date ? expires.toISOString() : expires;
+    localSaveUsers(users);
+  }
+  return true;
+}
+
+async function clearPasswordResetCode(username) {
+  const cleanKey = (username || '').trim().toLowerCase();
+  if (dbState.mode === 'mongodb' && dbState.isConnected) {
+    try {
+      await UserModel.updateOne(
+        { usernameKey: cleanKey },
+        { $set: { resetCode: null, resetCodeExpires: null } }
+      );
+    } catch (e) {
+      console.warn('MongoDB clearPasswordResetCode error:', e.message);
+    }
+  }
+
+  const users = localLoadUsers();
+  if (users[cleanKey]) {
+    users[cleanKey].resetCode = null;
+    users[cleanKey].resetCodeExpires = null;
+    localSaveUsers(users);
+  }
+  return true;
+}
+
 async function createUser(userData) {
   const cleanKey = userData.username.trim().toLowerCase();
+  const cleanEmail = (userData.email || '').trim();
+  const cleanEmailKey = cleanEmail.toLowerCase();
+
   if (dbState.mode === 'mongodb' && dbState.isConnected) {
     try {
       await UserModel.create({
         usernameKey: cleanKey,
         username: userData.username,
+        email: cleanEmail || null,
+        emailKey: cleanEmailKey || null,
         salt: userData.salt,
         hash: userData.hash,
         role: userData.role || 'student',
@@ -347,6 +473,8 @@ async function createUser(userData) {
   const users = localLoadUsers();
   users[cleanKey] = {
     username: userData.username,
+    email: cleanEmail || null,
+    emailKey: cleanEmailKey || null,
     salt: userData.salt,
     hash: userData.hash,
     role: userData.role || 'student',
@@ -365,6 +493,7 @@ async function getAllUsers() {
       docs.forEach(d => {
         map[d.usernameKey] = {
           username: d.username,
+          email: d.email || null,
           salt: d.salt,
           hash: d.hash,
           role: d.role,
@@ -413,8 +542,8 @@ async function updateUserPassword(username, newPassword) {
 // Hapus akun pengguna oleh Admin
 async function deleteUser(username) {
   const cleanKey = (username || '').trim().toLowerCase();
-  if (cleanKey === 'trickster') {
-    return { success: false, message: 'Akun Administrator Utama (TRICKSTER) tidak dapat dihapus!' };
+  if (cleanKey === 'admin') {
+    return { success: false, message: 'Akun Administrator Utama (ADMIN) tidak dapat dihapus!' };
   }
 
   const user = await getUser(cleanKey);
@@ -547,7 +676,7 @@ async function deleteUserFile(fileId, username) {
   if (!file) return false;
 
   // Jika bukan admin dan bukan pemilik file
-  if (username && username.toLowerCase() !== 'trickster' && file.username.toLowerCase() !== username.toLowerCase()) {
+  if (username && username.toLowerCase() !== 'admin' && file.username.toLowerCase() !== username.toLowerCase()) {
     return false;
   }
 
@@ -571,7 +700,7 @@ async function deleteUserFile(fileId, username) {
 async function deleteAllUserFiles(username) {
   const files = await getUserFiles(username);
   for (const f of files) {
-    await deleteUserFile(f.fileId, 'trickster');
+    await deleteUserFile(f.fileId, 'admin');
   }
 }
 
@@ -809,6 +938,9 @@ function getDbStatus() {
 module.exports = {
   initDatabase,
   getUser,
+  getUserByEmail,
+  savePasswordResetCode,
+  clearPasswordResetCode,
   createUser,
   getAllUsers,
   updateUserPassword,

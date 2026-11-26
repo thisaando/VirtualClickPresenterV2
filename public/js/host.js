@@ -18,12 +18,34 @@ document.addEventListener('DOMContentLoaded', () => {
   const authForm = document.getElementById('auth-form');
   const authUsernameInput = document.getElementById('auth-username');
   const authPasswordInput = document.getElementById('auth-password');
+  const groupEmail = document.getElementById('group-email');
+  const authEmailInput = document.getElementById('auth-email');
+  const rowForgotLink = document.getElementById('row-forgot-link');
+  const linkForgotPassword = document.getElementById('link-forgot-password');
   const groupAccessCode = document.getElementById('group-access-code');
   const authAccessCodeInput = document.getElementById('auth-access-code');
+  const authTabs = document.getElementById('auth-tabs');
   const tabAuthLogin = document.getElementById('tab-auth-login');
   const tabAuthRegister = document.getElementById('tab-auth-register');
   const btnAuthSubmit = document.getElementById('btn-auth-submit');
   const authError = document.getElementById('auth-error');
+  const authSuccessAlert = document.getElementById('auth-success-alert');
+
+  // Forgot password form elements
+  const forgotFormContainer = document.getElementById('forgot-form-container');
+  const formForgotStep1 = document.getElementById('form-forgot-step1');
+  const forgotInputEmail = document.getElementById('forgot-input-email');
+  const btnSubmitForgotStep1 = document.getElementById('btn-submit-forgot-step1');
+  const linkBackToLogin = document.getElementById('link-back-to-login');
+  const formForgotStep2 = document.getElementById('form-forgot-step2');
+  const forgotTargetEmail = document.getElementById('forgot-target-email');
+  const forgotInputCode = document.getElementById('forgot-input-code');
+  const forgotNewPassword = document.getElementById('forgot-new-password');
+  const forgotConfirmPassword = document.getElementById('forgot-confirm-password');
+  const btnSubmitForgotStep2 = document.getElementById('btn-submit-forgot-step2');
+  const linkResendCode = document.getElementById('link-resend-code');
+  const linkBackToLoginStep2 = document.getElementById('link-back-to-login-step2');
+
   const userBadge = document.getElementById('user-badge');
   const usernameDisplay = document.getElementById('username-display');
   const btnLogout = document.getElementById('btn-logout');
@@ -51,6 +73,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnDefaultSlides = document.getElementById('btn-default-slides');
   const btnZen = document.getElementById('btn-zen');
   const btnMyFiles = document.getElementById('btn-my-files');
+  const btnToggleAnnotate = document.getElementById('btn-toggle-annotate');
+  const hostAnnoPalette = document.getElementById('host-annotation-palette');
+  const btnHostUndo = document.getElementById('btn-host-undo');
+  const btnHostClear = document.getElementById('btn-host-clear');
+  const hostAnnoToolBtns = document.querySelectorAll('.host-anno-btn[data-tool]');
+  const hostColorDots = document.querySelectorAll('.host-color-dot');
 
   // Multi-Format Presentation DOM Elements
   const docxContainer = document.getElementById('docx-container');
@@ -105,6 +133,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let xlsxWorkbook = null;
   let currentXlsxSheetIdx = 0;
   let reactionBannerTimer = null;
+
+  // Live Screen Annotation & Ink State (per slideKey)
+  let annotationsBySlide = {};
+  let isHostDrawingMode = false;
+  let hostActiveTool = 'pen'; // 'pen' | 'highlighter'
+  let hostActiveColor = '#ef4444';
+  let isHostMouseDrawing = false;
+  let hostCurrentStrokeId = null;
 
   // Admin Pointer State (Gold Crown Laser)
   let adminPointer = {
@@ -224,6 +260,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function getActiveSlideKey() {
+    return `${presentationMode}:${currentSlideIndex}`;
+  }
+
   function updateSlide(index) {
     if (index < 0) index = 0;
     if (index >= totalSlides) index = totalSlides - 1;
@@ -245,7 +285,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (socket && roomCode) {
       socket.emit('sync_slide', {
         current: currentSlideIndex,
-        total: totalSlides
+        total: totalSlides,
+        mode: presentationMode,
+        slideKey: getActiveSlideKey()
       });
       notifyPresentationActivity();
     }
@@ -809,22 +851,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Hapus Berkas Tugas
   window.deleteSavedAssignmentFile = async function(fileId) {
-    if (confirm('Yakin ingin menghapus berkas tugas ini?')) {
-      try {
-        const res = await fetch(`/api/files/${fileId}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${authToken}` }
-        });
-        const data = await res.json();
-        if (data.success) {
-          showToast('Berkas berhasil dihapus.');
-          await loadMyFiles();
-        } else {
-          showToast('Gagal menghapus berkas.');
-        }
-      } catch (err) {
-        showToast('Koneksi server gagal.');
+    const confirmed = await showConfirmDialog({
+      title: 'Hapus Berkas Tugas',
+      message: 'Apakah Anda yakin ingin menghapus berkas materi ini?',
+      detail: '⚠️ Berkas akan dihapus permanen dari ruang penyimpanan tugas Anda di server.',
+      confirmText: 'Ya, Hapus Berkas',
+      cancelText: 'Batal',
+      type: 'danger'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/files/${fileId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        showCustomToast('Berkas berhasil dihapus.', 'success');
+        await loadMyFiles();
+      } else {
+        showCustomToast(data.message || 'Gagal menghapus berkas.', 'danger');
       }
+    } catch (err) {
+      showCustomToast('Koneksi server gagal.', 'danger');
     }
   };
 
@@ -835,8 +886,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Google Slides Embed Handler
-  btnOpenGslides.addEventListener('click', () => {
-    const inputUrl = prompt('Masukkan tautan Google Slides / Embed link:\n(File > Bagikan > Publikasikan ke web > Sematkan)', '');
+  btnOpenGslides.addEventListener('click', async () => {
+    const inputUrl = await showPromptDialog({
+      title: 'Tautkan Google Slides',
+      message: 'Masukkan tautan Publikasikan ke Web / Embed Google Slides:',
+      detail: '💡 Di Google Slides buka: <strong>File &gt; Bagikan &gt; Publikasikan ke web &gt; tab Sematkan / Tautan</strong>',
+      placeholder: 'https://docs.google.com/presentation/d/e/.../pub?start=false...',
+      confirmText: 'Buka Slide',
+      cancelText: 'Batal',
+      type: 'info'
+    });
     
     if (inputUrl && inputUrl.trim().length > 10) {
       let finalUrl = inputUrl.trim();
@@ -893,8 +952,119 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ==========================================
+  // HOST ANNOTATION CONTROLS (Mouse / Touchpad + Shortcuts)
+  // ==========================================
+  function toggleHostDrawingMode(forceState) {
+    isHostDrawingMode = typeof forceState === 'boolean' ? forceState : !isHostDrawingMode;
+    if (btnToggleAnnotate) btnToggleAnnotate.classList.toggle('active', isHostDrawingMode);
+    if (canvas) canvas.classList.toggle('drawing-active', isHostDrawingMode);
+    if (hostAnnoPalette) hostAnnoPalette.style.display = isHostDrawingMode ? 'flex' : 'none';
+    showToast(isHostDrawingMode ? '✏️ Mode Coretan Aktif (Klik & seret di layar untuk menggambar)' : '✏️ Mode Coretan Nonaktif');
+  }
+
+  function hostUndoAnnotation() {
+    const slideKey = getActiveSlideKey();
+    const list = annotationsBySlide[slideKey];
+    if (list && list.length > 0) {
+      list.pop();
+      if (socket && roomCode) socket.emit('draw_undo', { slideKey });
+    }
+  }
+
+  function hostClearAnnotation() {
+    const slideKey = getActiveSlideKey();
+    annotationsBySlide[slideKey] = [];
+    if (socket && roomCode) socket.emit('draw_clear', { slideKey });
+    showToast('🧹 Coretan di slide ini dibersihkan.');
+  }
+
+  if (btnToggleAnnotate) {
+    btnToggleAnnotate.addEventListener('click', () => toggleHostDrawingMode());
+  }
+
+  hostAnnoToolBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      hostActiveTool = btn.dataset.tool;
+      hostAnnoToolBtns.forEach(b => b.classList.toggle('active', b.dataset.tool === hostActiveTool));
+    });
+  });
+
+  hostColorDots.forEach(dot => {
+    dot.addEventListener('click', () => {
+      hostActiveColor = dot.dataset.color;
+      hostColorDots.forEach(d => d.classList.toggle('active', d.dataset.color === hostActiveColor));
+    });
+  });
+
+  if (btnHostUndo) btnHostUndo.addEventListener('click', hostUndoAnnotation);
+  if (btnHostClear) btnHostClear.addEventListener('click', hostClearAnnotation);
+
+  // Host Canvas Mouse/Pointer Drawing
+  function getNormCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+    };
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!isHostDrawingMode) return;
+    isHostMouseDrawing = true;
+    const { x, y } = getNormCanvasCoords(e.clientX, e.clientY);
+    const slideKey = getActiveSlideKey();
+    hostCurrentStrokeId = 'host_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const isHigh = hostActiveTool === 'highlighter';
+    const stroke = {
+      id: hostCurrentStrokeId,
+      author: 'host',
+      tool: hostActiveTool,
+      color: hostActiveColor,
+      width: isHigh ? 0.022 : 0.0042,
+      alpha: isHigh ? 0.36 : 1.0,
+      points: [{ x, y }]
+    };
+    if (!annotationsBySlide[slideKey]) annotationsBySlide[slideKey] = [];
+    annotationsBySlide[slideKey].push(stroke);
+    if (socket && roomCode) {
+      socket.emit('draw_start', { ...stroke, x, y, strokeId: hostCurrentStrokeId, slideKey });
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isHostMouseDrawing || !hostCurrentStrokeId) return;
+    const { x, y } = getNormCanvasCoords(e.clientX, e.clientY);
+    const slideKey = getActiveSlideKey();
+    const list = annotationsBySlide[slideKey];
+    if (list) {
+      const s = list.find(item => item.id === hostCurrentStrokeId);
+      if (s) s.points.push({ x, y });
+    }
+    if (socket && roomCode) {
+      socket.emit('draw_move', { strokeId: hostCurrentStrokeId, x, y, slideKey });
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isHostMouseDrawing) return;
+    isHostMouseDrawing = false;
+    if (socket && roomCode && hostCurrentStrokeId) {
+      socket.emit('draw_end', { strokeId: hostCurrentStrokeId, slideKey: getActiveSlideKey() });
+    }
+    hostCurrentStrokeId = null;
+  });
+
   // Keyboard navigation
   window.addEventListener('keydown', (e) => {
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      hostUndoAnnotation();
+      return;
+    }
+
     switch (e.key) {
       case 'ArrowRight':
       case 'PageDown':
@@ -904,6 +1074,14 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'ArrowLeft':
       case 'PageUp':
         prevSlide();
+        break;
+      case 'a':
+      case 'A':
+        toggleHostDrawingMode();
+        break;
+      case 'c':
+      case 'C':
+        hostClearAnnotation();
         break;
       case 'b':
       case 'B':
@@ -924,6 +1102,7 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'Escape':
         blackScreen.classList.remove('active');
         if (isZenMode) setZenMode(false);
+        if (isHostDrawingMode) toggleHostDrawingMode(false);
         break;
     }
   });
@@ -962,18 +1141,38 @@ document.addEventListener('DOMContentLoaded', () => {
     authMode = mode;
     modalAuth.classList.remove('hidden');
     authError.style.display = 'none';
+    if (authSuccessAlert) authSuccessAlert.style.display = 'none';
+
     if (mode === 'login') {
+      if (authTabs) authTabs.style.display = 'flex';
+      if (authForm) authForm.style.display = 'block';
+      if (forgotFormContainer) forgotFormContainer.style.display = 'none';
       tabAuthLogin.classList.add('active');
       tabAuthRegister.classList.remove('active');
       btnAuthSubmit.textContent = 'Masuk ke VirtualClicker';
+      if (groupEmail) groupEmail.style.display = 'none';
+      if (authEmailInput) authEmailInput.removeAttribute('required');
+      if (rowForgotLink) rowForgotLink.style.display = 'block';
       if (groupAccessCode) groupAccessCode.style.display = 'none';
       if (authAccessCodeInput) authAccessCodeInput.removeAttribute('required');
-    } else {
+    } else if (mode === 'register') {
+      if (authTabs) authTabs.style.display = 'flex';
+      if (authForm) authForm.style.display = 'block';
+      if (forgotFormContainer) forgotFormContainer.style.display = 'none';
       tabAuthRegister.classList.add('active');
       tabAuthLogin.classList.remove('active');
       btnAuthSubmit.textContent = 'Daftar Akun Baru';
+      if (groupEmail) groupEmail.style.display = 'block';
+      if (authEmailInput) authEmailInput.setAttribute('required', 'true');
+      if (rowForgotLink) rowForgotLink.style.display = 'none';
       if (groupAccessCode) groupAccessCode.style.display = 'block';
       if (authAccessCodeInput) authAccessCodeInput.setAttribute('required', 'true');
+    } else if (mode === 'forgot') {
+      if (authTabs) authTabs.style.display = 'none';
+      if (authForm) authForm.style.display = 'none';
+      if (forgotFormContainer) forgotFormContainer.style.display = 'block';
+      if (formForgotStep1) formForgotStep1.style.display = 'block';
+      if (formForgotStep2) formForgotStep2.style.display = 'none';
     }
   }
 
@@ -982,7 +1181,7 @@ document.addEventListener('DOMContentLoaded', () => {
     userBadge.style.display = 'flex';
     usernameDisplay.textContent = currentUser.username;
     
-    // Tampilkan tombol panel admin jika akun adalah admin (TRICKSTER)
+    // Tampilkan tombol panel admin jika akun adalah admin
     if (currentUser.role === 'admin' && btnAdminLink) {
       btnAdminLink.style.display = 'inline-flex';
     } else if (btnAdminLink) {
@@ -1005,14 +1204,16 @@ document.addEventListener('DOMContentLoaded', () => {
   authForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     authError.style.display = 'none';
+    if (authSuccessAlert) authSuccessAlert.style.display = 'none';
     const username = authUsernameInput.value.trim();
     const password = authPasswordInput.value;
+    const email = authEmailInput ? authEmailInput.value.trim() : '';
     const accessCode = authAccessCodeInput ? authAccessCodeInput.value.trim().toUpperCase() : '';
 
     const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
     const payload = authMode === 'login' 
       ? { username, password }
-      : { username, password, accessCode };
+      : { username, email, password, accessCode };
 
     try {
       btnAuthSubmit.disabled = true;
@@ -1044,8 +1245,217 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Forgot Password Event Listeners
+  let forgotEmailHolder = '';
+
+  if (linkForgotPassword) {
+    linkForgotPassword.addEventListener('click', (e) => {
+      e.preventDefault();
+      showAuthModal('forgot');
+    });
+  }
+
+  if (linkBackToLogin) {
+    linkBackToLogin.addEventListener('click', (e) => {
+      e.preventDefault();
+      showAuthModal('login');
+    });
+  }
+
+  if (linkBackToLoginStep2) {
+    linkBackToLoginStep2.addEventListener('click', (e) => {
+      e.preventDefault();
+      showAuthModal('login');
+    });
+  }
+
+  if (formForgotStep1) {
+    formForgotStep1.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      authError.style.display = 'none';
+      if (authSuccessAlert) authSuccessAlert.style.display = 'none';
+      
+      const email = forgotInputEmail ? forgotInputEmail.value.trim() : '';
+      if (!email) return;
+
+      try {
+        if (btnSubmitForgotStep1) {
+          btnSubmitForgotStep1.disabled = true;
+          btnSubmitForgotStep1.textContent = 'Memeriksa & Mengirim Kode...';
+        }
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (btnSubmitForgotStep1) {
+          btnSubmitForgotStep1.disabled = false;
+          btnSubmitForgotStep1.textContent = 'Kirim Kode Verifikasi ke Email ➔';
+        }
+
+        if (data.success) {
+          forgotEmailHolder = email;
+          formForgotStep1.style.display = 'none';
+          formForgotStep2.style.display = 'block';
+          if (forgotTargetEmail) forgotTargetEmail.textContent = email;
+          if (authSuccessAlert) {
+            if (data.mode === 'simulation' && data.previewCode) {
+              authSuccessAlert.innerHTML = `
+                <div>✉️ Permintaan kode reset untuk <strong>${escapeHtml(email)}</strong> berhasil!</div>
+                <div style="margin-top:0.45rem; padding:0.55rem 0.75rem; background:rgba(74,82,64,0.12); border-radius:8px; border:1px dashed var(--olive-green);">
+                  <div style="font-size:0.75rem; color:var(--text-olive-muted);">Mode Uji Coba (Tanpa SMTP Aktif):</div>
+                  <div style="display:flex; align-items:center; gap:0.5rem; margin-top:0.25rem;">
+                    <span style="font-size:0.85rem; font-weight:700;">Kode OTP Anda:</span>
+                    <strong style="font-family:monospace; font-size:1.3rem; letter-spacing:3px; color:var(--olive-green); background:#fff; padding:2px 8px; border-radius:4px; border:1px solid var(--sand-cream);">${escapeHtml(data.previewCode)}</strong>
+                  </div>
+                  <div style="font-size:0.72rem; color:var(--text-olive-muted); margin-top:0.35rem;">*Salin kode di atas ke kolom di bawah. Untuk pengiriman langsung ke kotak masuk email/temp-mail asli, isi konfigurasi SMTP di file .env.</div>
+                </div>
+              `;
+            } else {
+              authSuccessAlert.textContent = data.message || 'Kode verifikasi telah dikirim ke email Anda.';
+            }
+            authSuccessAlert.style.display = 'block';
+          }
+          if (forgotInputCode) {
+            forgotInputCode.value = '';
+            forgotInputCode.focus();
+          }
+          showToast('✉️ Kode 6 digit telah dikirim ke email!');
+        } else {
+          authError.textContent = data.message || 'Email tidak ditemukan di sistem.';
+          authError.style.display = 'block';
+        }
+      } catch (err) {
+        if (btnSubmitForgotStep1) {
+          btnSubmitForgotStep1.disabled = false;
+          btnSubmitForgotStep1.textContent = 'Kirim Kode Verifikasi ke Email ➔';
+        }
+        authError.textContent = 'Gagal menghubungi server.';
+        authError.style.display = 'block';
+      }
+    });
+  }
+
+  if (linkResendCode) {
+    linkResendCode.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!forgotEmailHolder) {
+        showAuthModal('forgot');
+        return;
+      }
+      try {
+        linkResendCode.textContent = 'Mengirim...';
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: forgotEmailHolder })
+        });
+        const data = await res.json();
+        linkResendCode.textContent = '🔄 Kirim Ulang Kode';
+        if (data.success) {
+          if (data.mode === 'simulation' && data.previewCode && authSuccessAlert) {
+            authSuccessAlert.innerHTML = `
+              <div>✉️ Kode verifikasi baru telah dibuat untuk <strong>${escapeHtml(forgotEmailHolder)}</strong>!</div>
+              <div style="margin-top:0.45rem; padding:0.55rem 0.75rem; background:rgba(74,82,64,0.12); border-radius:8px; border:1px dashed var(--olive-green);">
+                <div style="font-size:0.75rem; color:var(--text-olive-muted);">Kode Baru (Mode Uji Coba):</div>
+                <div style="display:flex; align-items:center; gap:0.5rem; margin-top:0.25rem;">
+                  <span style="font-size:0.85rem; font-weight:700;">Kode OTP Baru:</span>
+                  <strong style="font-family:monospace; font-size:1.3rem; letter-spacing:3px; color:var(--olive-green); background:#fff; padding:2px 8px; border-radius:4px; border:1px solid var(--sand-cream);">${escapeHtml(data.previewCode)}</strong>
+                </div>
+              </div>
+            `;
+            authSuccessAlert.style.display = 'block';
+          }
+          showToast('✉️ Kode verifikasi baru telah dibuat!');
+        } else {
+          showToast(`⚠️ ${data.message || 'Gagal mengirim ulang'}`);
+        }
+      } catch (err) {
+        linkResendCode.textContent = '🔄 Kirim Ulang Kode';
+        showToast('⚠️ Gagal menghubungi server');
+      }
+    });
+  }
+
+  if (formForgotStep2) {
+    formForgotStep2.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      authError.style.display = 'none';
+      if (authSuccessAlert) authSuccessAlert.style.display = 'none';
+
+      const code = forgotInputCode ? forgotInputCode.value.trim() : '';
+      const newPassword = forgotNewPassword ? forgotNewPassword.value : '';
+      const confirmPassword = forgotConfirmPassword ? forgotConfirmPassword.value : '';
+
+      if (newPassword !== confirmPassword) {
+        authError.textContent = 'Konfirmasi kata sandi baru tidak cocok!';
+        authError.style.display = 'block';
+        return;
+      }
+
+      if (newPassword.length < 6) {
+        authError.textContent = 'Kata sandi minimal 6 karakter!';
+        authError.style.display = 'block';
+        return;
+      }
+
+      try {
+        if (btnSubmitForgotStep2) {
+          btnSubmitForgotStep2.disabled = true;
+          btnSubmitForgotStep2.textContent = 'Menyimpan Sandi...';
+        }
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: forgotEmailHolder,
+            code,
+            newPassword
+          })
+        });
+        const data = await res.json();
+        if (btnSubmitForgotStep2) {
+          btnSubmitForgotStep2.disabled = false;
+          btnSubmitForgotStep2.textContent = 'Simpan Kata Sandi Baru ➔';
+        }
+
+        if (data.success) {
+          showToast('✅ Kata sandi berhasil diperbarui! Silakan masuk.');
+          showAuthModal('login');
+          if (authSuccessAlert) {
+            authSuccessAlert.textContent = 'Kata sandi berhasil diubah! Silakan login dengan kata sandi baru Anda.';
+            authSuccessAlert.style.display = 'block';
+          }
+          if (authUsernameInput && forgotEmailHolder) {
+            authPasswordInput.value = '';
+            authPasswordInput.focus();
+          }
+        } else {
+          authError.textContent = data.message || 'Kode verifikasi tidak valid atau kedaluwarsa.';
+          authError.style.display = 'block';
+        }
+      } catch (err) {
+        if (btnSubmitForgotStep2) {
+          btnSubmitForgotStep2.disabled = false;
+          btnSubmitForgotStep2.textContent = 'Simpan Kata Sandi Baru ➔';
+        }
+        authError.textContent = 'Gagal menghubungi server.';
+        authError.style.display = 'block';
+      }
+    });
+  }
+
   btnLogout.addEventListener('click', async () => {
-    if (confirm('Yakin ingin keluar dari akun?')) {
+    const confirmed = await showConfirmDialog({
+      title: 'Konfirmasi Keluar',
+      message: 'Apakah Anda yakin ingin keluar dari akun VirtualClicker?',
+      confirmText: 'Ya, Keluar Akun',
+      cancelText: 'Batal',
+      type: 'warning'
+    });
+
+    if (confirmed) {
       if (authToken) {
         fetch('/api/auth/logout', {
           method: 'POST',
@@ -1100,7 +1510,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       socket.emit('sync_slide', {
         current: currentSlideIndex,
-        total: totalSlides
+        total: totalSlides,
+        mode: presentationMode,
+        slideKey: getActiveSlideKey()
       });
     });
 
@@ -1114,7 +1526,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Navigasi Slide
     socket.on('slide_action', (data) => {
       if (data && data.fromAdmin) {
-        showToast('👑 Slide digeser oleh Supervisor / Admin (TRICKSTER)');
+        showToast('👑 Slide digeser oleh Supervisor / Admin');
       }
       switch (data.action) {
         case 'next': nextSlide(); break;
@@ -1128,7 +1540,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Supervisor Admin Bergabung Memantau Sesi
     socket.on('admin_joined_room', (data) => {
-      showToast('👑 Supervisor / Dosen (TRICKSTER) bergabung memantau sesi presentasi Anda!', 4500);
+      showToast('👑 Supervisor / Dosen bergabung memantau sesi presentasi Anda!', 4500);
     });
 
     // Supervisor Admin Mengirim Reaksi / Masukan Langsung ke Layar Proyektor
@@ -1201,6 +1613,80 @@ document.addEventListener('DOMContentLoaded', () => {
         pointer.mode = data.mode;
       }
     });
+
+    // Live Screen Annotation Listeners (Pena & Stabilo dari HP / Admin)
+    socket.on('draw_start', (data) => {
+      if (!data || !data.id) return;
+      const slideKey = String(data.slideKey || getActiveSlideKey());
+      if (!annotationsBySlide[slideKey]) annotationsBySlide[slideKey] = [];
+      annotationsBySlide[slideKey].push(data);
+    });
+
+    socket.on('draw_move', (data) => {
+      if (!data || !data.strokeId) return;
+      const slideKey = String(data.slideKey || getActiveSlideKey());
+      const list = annotationsBySlide[slideKey];
+      if (!list) return;
+      const stroke = list.find(s => s.id === data.strokeId);
+      if (stroke && typeof data.x === 'number' && typeof data.y === 'number') {
+        stroke.points.push({ x: data.x, y: data.y });
+      }
+    });
+
+    socket.on('draw_end', () => {});
+
+    socket.on('draw_undo', (data) => {
+      const slideKey = String((data && data.slideKey) || getActiveSlideKey());
+      const list = annotationsBySlide[slideKey];
+      if (list && list.length > 0) list.pop();
+    });
+
+    socket.on('draw_clear', (data) => {
+      const slideKey = String((data && data.slideKey) || getActiveSlideKey());
+      annotationsBySlide[slideKey] = [];
+    });
+  }
+
+  // Smooth Quadratic Bezier Ink Renderer
+  function drawSmoothStrokes(targetCtx, width, height, strokes) {
+    if (!strokes || strokes.length === 0) return;
+    for (const stroke of strokes) {
+      if (!stroke.points || stroke.points.length === 0) continue;
+      targetCtx.save();
+      targetCtx.lineCap = 'round';
+      targetCtx.lineJoin = 'round';
+      targetCtx.strokeStyle = stroke.color || '#ef4444';
+      targetCtx.fillStyle = stroke.color || '#ef4444';
+      targetCtx.globalAlpha = typeof stroke.alpha === 'number' ? stroke.alpha : 1;
+      const strokePx = Math.max(2, (stroke.width || 0.0042) * width);
+      targetCtx.lineWidth = strokePx;
+
+      if (stroke.tool === 'pen') {
+        targetCtx.shadowBlur = 4;
+        targetCtx.shadowColor = stroke.color || '#ef4444';
+      }
+
+      const pts = stroke.points;
+      if (pts.length === 1) {
+        targetCtx.beginPath();
+        targetCtx.arc(pts[0].x * width, pts[0].y * height, strokePx / 2, 0, Math.PI * 2);
+        targetCtx.fill();
+      } else {
+        targetCtx.beginPath();
+        targetCtx.moveTo(pts[0].x * width, pts[0].y * height);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const cx = pts[i].x * width;
+          const cy = pts[i].y * height;
+          const nx = pts[i + 1].x * width;
+          const ny = pts[i + 1].y * height;
+          targetCtx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+        }
+        const last = pts[pts.length - 1];
+        targetCtx.lineTo(last.x * width, last.y * height);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
   }
 
   // ==========================================
@@ -1208,6 +1694,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 0. Render Permanently Drawn Ink Annotations for Current Slide
+    drawSmoothStrokes(ctx, canvas.width, canvas.height, annotationsBySlide[getActiveSlideKey()]);
 
     const lerpFactor = 0.32;
     pointer.currX += (pointer.targetX - pointer.currX) * lerpFactor;
@@ -1338,7 +1827,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Label Supervisor Admin
       ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
       ctx.font = 'bold 12px JetBrains Mono, monospace';
-      ctx.fillText('👑 Admin (TRICKSTER)', ax + 14, ay - 8);
+      ctx.fillText('👑 Admin', ax + 14, ay - 8);
       ctx.restore();
     }
 
@@ -1357,7 +1846,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 1. Jika URL berasal dari Scan QR atau parameter controller, langsung ke Remote HP!
   if (roomParam || tokenParam || roleParam === 'controller') {
-    window.location.href = '/controller.html' + window.location.search;
+    window.location.href = 'controller.html' + window.location.search;
     return;
   }
 
@@ -1376,7 +1865,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (modalRolePicker) modalRolePicker.classList.add('hidden');
       checkAuth();
     } else if (role === 'controller') {
-      window.location.href = '/controller.html';
+      window.location.href = 'controller.html';
     }
   }
 

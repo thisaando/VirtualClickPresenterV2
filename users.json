@@ -1,12 +1,4 @@
 {
-  "trickster": {
-    "username": "TRICKSTER",
-    "salt": "b86687fbf5a312b31b5cad96b6f0ca7b",
-    "hash": "2e1b1baea94e76cd7cc25748d2b97afe8ac642f8f03887e3c2bdfa433d351e971d77cab7d9adfb7eff896385af2b5404e13b9f5b86acb2f67d83015c43bdbcf3",
-    "role": "admin",
-    "classCode": null,
-    "createdAt": "2026-10-21T04:33:39.587Z"
-  },
   "hastin": {
     "username": "HASTIN",
     "salt": "2e972a064668dc00ad66a86c6d8cf66a",
@@ -14,5 +6,23 @@
     "role": "student",
     "classCode": "KELAS-32-DEMO",
     "createdAt": "2026-10-22T06:46:37.653Z"
+  },
+  "admin": {
+    "username": "ADMIN",
+    "salt": "1c36096430e7fce92e7ac02a9187f3aa",
+    "hash": "145b0e23c906ffe06d5100dfb898b9f816f5400635c3415d5f6d430b8567a56c7d0c5dc937e6a222468553c2012bda5b90eabd50c0ffe5907b7029e2298f8259",
+    "role": "admin",
+    "classCode": null,
+    "createdAt": "2026-11-20T02:50:30.466Z"
+  },
+  "budi_santoso": {
+    "username": "Budi_Santoso",
+    "email": "budi.santoso@gmail.com",
+    "emailKey": "budi.santoso@gmail.com",
+    "salt": "0ad0eab59c96d865ccdc690a4c82f543",
+    "hash": "aa8fdc81cfe7ef1da9bf4bccc69296ae9ac69db27b9f165c602f59ca52cfc70f4b1d73c9306105e319131e084be93c5c3601f7181cf60672e8bd394742b3816c",
+    "role": "student",
+    "classCode": "KELAS-32-DEMO",
+    "createdAt": "2026-11-26T07:39:28.955Z"
   }
 }

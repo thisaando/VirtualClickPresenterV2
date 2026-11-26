@@ -1,0 +1,7 @@
+# ==============================================================================
+# DAFTAR WORLD STORAGE (Format: NAMA_WORLD|ID_PINTU|DROP_X|DROP_Y)
+# DROP_X dan DROP_Y bersifat opsional (default: 0 = drop di sekitar spawn/pintu)
+# ==============================================================================
+STOREPROV1|VIP|50|23
+STOREPROV2|VIP|50|23
+STOREPROV3|MAIN|45|20
