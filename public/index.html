@@ -6,9 +6,44 @@
   <title>VirtualClicker - Presentation Host</title>
   <link rel="stylesheet" href="css/host.css">
   <link rel="stylesheet" href="css/dialog.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><circle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23ef4444%22/></svg>">
 </head>
 <body>
+
+  <!-- Opening Intro Overlay (Muncul 1x per sesi tab) -->
+  <div id="intro-overlay" class="intro-overlay" role="dialog" aria-label="Intro VirtualClicker">
+    <div class="intro-content">
+      <div class="intro-brand">
+        <svg class="intro-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+        </svg>
+        <span class="intro-brand-title">VirtualClicker</span>
+      </div>
+      <div class="intro-subtitle">Web Presentation Controller</div>
+      <div class="intro-accent-track" aria-hidden="true">
+        <div class="intro-accent-line"></div>
+      </div>
+    </div>
+    <button type="button" id="btn-skip-intro" class="intro-skip-btn">Lewati</button>
+  </div>
+  <script>
+    (function () {
+      try {
+        var qs = window.location.search || '';
+        var fromStaticPort = window.location.port === '5500' || window.location.protocol === 'file:' || (document.referrer && document.referrer.indexOf(':5500') !== -1);
+        var isControllerRedirect = /[?&](room|token)=|[?&]role=controller\b/i.test(qs);
+        if (sessionStorage.getItem('vc_intro_seen') === '1' || fromStaticPort || isControllerRedirect) {
+          if (document.referrer && document.referrer.indexOf(':5500') !== -1 && window.location.port === '3000') {
+            sessionStorage.setItem('vc_intro_seen', '1');
+          }
+          var ov = document.getElementById('intro-overlay');
+          if (ov) ov.classList.add('is-hidden');
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- Role Selection Landing Modal (1 Alamat Website untuk Semua Perangkat) -->
   <div id="modal-role-picker" class="role-picker-modal">
@@ -144,6 +179,9 @@
       <div class="user-profile-badge" id="user-badge" style="display: none;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span id="username-display">presenter</span>
+        <a href="campus.html" id="btn-campus-link" style="display:none; color: var(--olive-green); text-decoration: none; font-weight: 700; margin-left: 0.45rem; padding: 0.25rem 0.65rem; background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;">
+          🏫 Portal Kampus
+        </a>
         <a href="admin.html" id="btn-admin-link" style="display:none; color: var(--olive-green); text-decoration: none; font-weight: 700; margin-left: 0.5rem; padding: 0.25rem 0.6rem; background: var(--bg-surface-warm); border: 1px solid var(--sand-cream); border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline; vertical-align:middle; margin-right:2px;"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg> Panel Admin
         </a>
@@ -431,6 +469,26 @@
       <button class="host-anno-btn host-anno-clear" id="btn-host-clear" title="Hapus Semua Coretan Slide Ini (Tekan C)">🧹 Hapus</button>
     </div>
 
+    <!-- Live Subtitle Overlay Bar (Web Speech API - Max 2 Baris) -->
+    <div id="subtitle-overlay-bar" class="subtitle-overlay-bar hidden" data-size="md" role="region" aria-live="polite" aria-label="Live Subtitle Presentasi">
+      <div class="subtitle-meta-row">
+        <div class="subtitle-status-pill">
+          <span class="subtitle-mic-dot" id="subtitle-mic-dot"></span>
+          <span id="subtitle-status-label">Live Subtitle</span>
+        </div>
+        <div class="subtitle-controls">
+          <button type="button" class="subtitle-ctrl-btn" id="btn-subtitle-lang" title="Ganti Bahasa Pengenalan Suara (id-ID / en-US)">🇮🇩 id-ID</button>
+          <div class="subtitle-size-group" role="group" aria-label="Ukuran Teks Subtitle">
+            <button type="button" class="subtitle-size-btn" data-sub-size="sm" title="Ukuran Kecil">A-</button>
+            <button type="button" class="subtitle-size-btn active" data-sub-size="md" title="Ukuran Sedang">A</button>
+            <button type="button" class="subtitle-size-btn" data-sub-size="lg" title="Ukuran Besar">A+</button>
+          </div>
+          <button type="button" class="subtitle-ctrl-btn subtitle-close-btn" id="btn-subtitle-close" title="Tutup Live Subtitle">✕</button>
+        </div>
+      </div>
+      <div class="subtitle-text" id="subtitle-text">Siap mendengarkan suara pembicara...</div>
+    </div>
+
     <!-- Bottom Bar Controls -->
     <footer id="bottom-bar">
       <div class="slide-counter">
@@ -457,6 +515,10 @@
         <button class="btn-hud" id="btn-toggle-annotate" title="Coret / Anotasi Layar Presentasi (Tekan A)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
           <span>Anotasi</span>
+        </button>
+        <button class="btn-hud" id="btn-toggle-subtitle" title="Aktifkan/Matikan Live Subtitle (Web Speech API)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span>Subtitle</span>
         </button>
         <button class="btn-hud" id="btn-zen" title="Layar Bersih Tanpa Tampilan Website (Tekan H)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>

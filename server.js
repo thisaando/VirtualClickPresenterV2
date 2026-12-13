@@ -8,7 +8,22 @@ const { exec } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const multer = require('multer');
+let mongoose = null;
+try {
+  mongoose = require('mongoose');
+} catch (e) {}
 const auth = require('./auth');
+const db = require('./db');
+const {
+  verifyToken,
+  authorizeRoles,
+  isAdmin,
+  isDosen,
+  isMahasiswa,
+  verifyRoomOwnership,
+  verifyRoomParticipant,
+  verifySocketToken
+} = require('./middleware/rbac');
 
 process.on('uncaughtException', (err) => {
   console.error('[UNCAUGHT EXCEPTION]', err);
@@ -18,8 +33,10 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, {
+  maxHttpBufferSize: 5 * 1024 * 1024,
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
@@ -66,6 +83,11 @@ const localIp = getLocalIpAddress();
 // Middleware
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Cloud Healthcheck Endpoint
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ ok: true, status: 'healthy' });
+});
 
 // Konfigurasi Multer Penyimpanan File Tugas Siswa (PDF, PPTX, DOCX, XLSX)
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
@@ -117,6 +139,250 @@ const failedAttempts = new Map();
 // username -> { username, classCode, isOnline, roomCode, mode, currentSlide, totalSlides, materialTitle, controllerConnected, lastUpdated }
 const activePresentations = new Map();
 
+// ==========================================
+// PERSISTENT ROOM ANNOTATIONS SNAPSHOT STORE
+// (MongoDB + Fallback JSON Lokal room_annotations.json)
+// ==========================================
+const ROOM_ANNOTATIONS_FILE = path.join(__dirname, 'room_annotations.json');
+const snapshotSaveTimers = new Map();
+
+const RoomAnnotationSnapshotSchema = mongoose ? new mongoose.Schema({
+  snapshotKey: { type: String, required: true, unique: true },
+  roomId: { type: String, default: null, index: true },
+  roomCode: { type: String, default: null, index: true },
+  linkedCampusRoomId: { type: String, default: null, index: true },
+  ownerUsername: { type: String, default: null },
+  classCode: { type: String, default: null },
+  courseName: { type: String, default: null },
+  className: { type: String, default: null },
+  mode: { type: String, default: 'default' },
+  currentSlide: { type: Number, default: 0 },
+  totalSlides: { type: Number, default: 1 },
+  activeFileId: { type: String, default: null },
+  annotations: { type: mongoose.Schema.Types.Mixed, default: {} },
+  slideSnapshots: { type: mongoose.Schema.Types.Mixed, default: {} },
+  updatedAt: { type: Date, default: Date.now }
+}) : null;
+
+const RoomAnnotationSnapshotModel = (mongoose && RoomAnnotationSnapshotSchema)
+  ? (mongoose.models.RoomAnnotationSnapshot || mongoose.model('RoomAnnotationSnapshot', RoomAnnotationSnapshotSchema))
+  : null;
+
+function clamp01(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
+
+function normalizeStrokeForExport(stroke) {
+  if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0) return null;
+  const tool = stroke.tool === 'highlighter' ? 'highlighter' : 'pen';
+  const rawWidth = Number(stroke.width);
+  const rawAlpha = Number(stroke.alpha);
+  return {
+    id: String(stroke.id || ''),
+    author: String(stroke.author || 'presenter'),
+    tool,
+    color: String(stroke.color || '#ef4444'),
+    width: Number.isFinite(rawWidth) ? Math.max(0.001, Math.min(0.1, rawWidth)) : (tool === 'highlighter' ? 0.022 : 0.0042),
+    alpha: Number.isFinite(rawAlpha) ? Math.max(0.05, Math.min(1, rawAlpha)) : (tool === 'highlighter' ? 0.36 : 1),
+    points: stroke.points.map(p => ({ x: clamp01(p && p.x), y: clamp01(p && p.y) }))
+  };
+}
+
+function normalizeAnnotationsMap(rawMap) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== 'object') return out;
+  for (const [slideKey, list] of Object.entries(rawMap)) {
+    if (!Array.isArray(list)) continue;
+    const cleaned = list.map(normalizeStrokeForExport).filter(Boolean);
+    if (cleaned.length > 0) {
+      out[String(slideKey)] = cleaned;
+    }
+  }
+  return out;
+}
+
+function loadAnnotationSnapshotsLocal() {
+  try {
+    if (!fs.existsSync(ROOM_ANNOTATIONS_FILE)) return {};
+    const raw = fs.readFileSync(ROOM_ANNOTATIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveAnnotationSnapshotsLocal(allMap) {
+  try {
+    fs.writeFileSync(ROOM_ANNOTATIONS_FILE, JSON.stringify(allMap || {}, null, 2), 'utf8');
+  } catch (e) {
+    console.error('[ANNOTATIONS LOCAL SAVE ERROR]', e.message);
+  }
+}
+
+function sanitizeSlideSnapshotsMap(rawSlides) {
+  const out = {};
+  if (!rawSlides || typeof rawSlides !== 'object') return out;
+  for (const [k, s] of Object.entries(rawSlides)) {
+    if (!s || typeof s !== 'object') continue;
+    out[String(k)] = {
+      slideKey: String(s.slideKey || k),
+      mode: String(s.mode || 'default'),
+      current: Number.isFinite(Number(s.current)) ? Number(s.current) : 0,
+      total: Number.isFinite(Number(s.total)) ? Number(s.total) : 1,
+      aspectRatio: Number.isFinite(Number(s.aspectRatio)) ? Number(s.aspectRatio) : (16 / 9),
+      title: s.title ? String(s.title) : null,
+      isPptx: Boolean(s.isPptx),
+      isBlank: Boolean(s.isBlank),
+      html: typeof s.html === 'string' ? s.html.slice(0, 80000) : null,
+      imageDataUrl: typeof s.imageDataUrl === 'string' ? s.imageDataUrl : null,
+      updatedAt: s.updatedAt || new Date().toISOString()
+    };
+  }
+  return out;
+}
+
+function buildSnapshotRecord(roomCode, roomData) {
+  const cleanCode = String(roomCode || (roomData && roomData.roomCode) || '').toUpperCase().trim() || null;
+  const linkedCampusRoomId = (roomData && roomData.linkedCampusRoomId) ? String(roomData.linkedCampusRoomId) : null;
+  const snapshotKey = linkedCampusRoomId ? `campus:${linkedCampusRoomId}` : `live:${cleanCode || 'unknown'}`;
+  const act = (roomData && roomData.ownerUsername)
+    ? activePresentations.get(roomData.ownerUsername.toLowerCase())
+    : null;
+
+  return {
+    snapshotKey,
+    roomId: linkedCampusRoomId || cleanCode,
+    roomCode: cleanCode,
+    linkedCampusRoomId,
+    ownerUsername: (roomData && roomData.ownerUsername) || null,
+    classCode: (roomData && roomData.classCode) || null,
+    courseName: (roomData && roomData.courseName) || (act && act.materialTitle) || null,
+    className: (roomData && roomData.className) || null,
+    mode: (act && act.mode) || (roomData && roomData.mode) || 'default',
+    currentSlide: (roomData && typeof roomData.slideIndex === 'number') ? roomData.slideIndex : 0,
+    totalSlides: (act && typeof act.totalSlides === 'number') ? act.totalSlides : ((roomData && roomData.totalSlides) || 1),
+    activeFileId: (act && act.fileId) || (roomData && roomData.activeFileId) || null,
+    annotations: normalizeAnnotationsMap(roomData && roomData.annotations),
+    slideSnapshots: sanitizeSlideSnapshotsMap(roomData && roomData.slideSnapshots),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function persistRoomAnnotationSnapshot(roomCode, roomData) {
+  if (!roomData) return null;
+  const record = buildSnapshotRecord(roomCode, roomData);
+
+  // 1. Selalu simpan ke JSON lokal (fallback utama agar coretan tidak pernah hilang)
+  const localAll = loadAnnotationSnapshotsLocal();
+  localAll[record.snapshotKey] = record;
+  if (record.roomCode && `live:${record.roomCode}` !== record.snapshotKey) {
+    localAll[`live:${record.roomCode}`] = record;
+  }
+  saveAnnotationSnapshotsLocal(localAll);
+
+  // 2. Jika MongoDB aktif, simpan juga ke MongoDB
+  if (mongoose && mongoose.connection && mongoose.connection.readyState === 1 && RoomAnnotationSnapshotModel) {
+    try {
+      await RoomAnnotationSnapshotModel.findOneAndUpdate(
+        { snapshotKey: record.snapshotKey },
+        { $set: { ...record, updatedAt: new Date(record.updatedAt) } },
+        { upsert: true, new: true }
+      );
+    } catch (e) {
+      console.error('[ANNOTATIONS MONGO SAVE ERROR]', e.message);
+    }
+  }
+
+  // 3. Sinkronkan ke data Campus Room jika terhubung (MongoDB + rooms.json)
+  if (record.linkedCampusRoomId) {
+    try {
+      await auth.updateRoom(record.linkedCampusRoomId, {
+        annotations: record.annotations
+      });
+    } catch (e) {}
+  }
+
+  return record;
+}
+
+function scheduleRoomSnapshotSave(roomCode, roomData) {
+  if (!roomCode || !roomData) return;
+  const key = String(roomCode).toUpperCase().trim();
+  if (snapshotSaveTimers.has(key)) {
+    clearTimeout(snapshotSaveTimers.get(key));
+  }
+  const timer = setTimeout(() => {
+    snapshotSaveTimers.delete(key);
+    persistRoomAnnotationSnapshot(key, roomData).catch(() => {});
+  }, 500);
+  snapshotSaveTimers.set(key, timer);
+}
+
+async function saveRoomSnapshotImmediate(roomCode, roomData) {
+  if (!roomCode || !roomData) return null;
+  const key = String(roomCode).toUpperCase().trim();
+  if (snapshotSaveTimers.has(key)) {
+    clearTimeout(snapshotSaveTimers.get(key));
+    snapshotSaveTimers.delete(key);
+  }
+  return await persistRoomAnnotationSnapshot(key, roomData);
+}
+
+async function findPersistedRoomSnapshot(identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw) return null;
+  const upper = raw.toUpperCase();
+
+  // 1. Cek live room aktif di memory
+  if (rooms.has(upper)) {
+    return buildSnapshotRecord(upper, rooms.get(upper));
+  }
+  for (const [rCode, rData] of rooms.entries()) {
+    if (rData && rData.linkedCampusRoomId && String(rData.linkedCampusRoomId) === raw) {
+      return buildSnapshotRecord(rCode, rData);
+    }
+  }
+
+  // 2. Cek MongoDB jika terhubung
+  if (mongoose && mongoose.connection && mongoose.connection.readyState === 1 && RoomAnnotationSnapshotModel) {
+    try {
+      const doc = await RoomAnnotationSnapshotModel.findOne({
+        $or: [
+          { snapshotKey: `campus:${raw}` },
+          { snapshotKey: `live:${upper}` },
+          { roomId: raw },
+          { linkedCampusRoomId: raw },
+          { roomCode: upper }
+        ]
+      }).sort({ updatedAt: -1 }).lean();
+      if (doc) return doc;
+    } catch (e) {}
+  }
+
+  // 3. Fallback JSON lokal (room_annotations.json)
+  const localAll = loadAnnotationSnapshotsLocal();
+  const direct = localAll[`campus:${raw}`] || localAll[`live:${upper}`] || localAll[raw];
+  if (direct) return direct;
+
+  let best = null;
+  for (const item of Object.values(localAll)) {
+    if (!item || typeof item !== 'object') continue;
+    const match =
+      item.roomId === raw ||
+      item.linkedCampusRoomId === raw ||
+      (item.roomCode && item.roomCode.toUpperCase() === upper);
+    if (match) {
+      if (!best || new Date(item.updatedAt || 0) > new Date(best.updatedAt || 0)) {
+        best = item;
+      }
+    }
+  }
+  return best;
+}
+
 // Helper rate limiter anti-brute force
 function checkRateLimit(ip) {
   const now = Date.now();
@@ -164,6 +430,15 @@ function generateRoomCode() {
   return code;
 }
 
+function generateCampusAccessCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += chars[crypto.randomInt(0, chars.length)];
+  }
+  return code;
+}
+
 // Broadcast pembaruan aktivitas siswa ke channel Admin
 function broadcastActivityToAdmin() {
   const list = Array.from(activePresentations.values());
@@ -174,49 +449,59 @@ function broadcastActivityToAdmin() {
 // AUTHENTICATION REST API ENDPOINTS
 // ==========================================
 
-// 1. Registrasi Akun Siswa (Wajib email & kode akses dari Admin!)
+// 1. Registrasi Akun Mahasiswa (Wajib email & kode akses dari Admin!)
 app.post('/api/auth/register', async (req, res) => {
-  const { username, email, password, accessCode } = req.body;
-  const result = await auth.registerStudent(username, email, password, accessCode);
-  res.json(result);
+  try {
+    const { username, email, password, accessCode, fullName, nimOrNidn } = req.body || {};
+    const result = await auth.registerStudent(username, email, password, accessCode, fullName, nimOrNidn);
+    res.json(result);
+  } catch (err) {
+    console.error('[AUTH REGISTER ERROR]', err);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server saat registrasi.' });
+  }
 });
 
-// 2. Login Akun (Admin & Siswa)
+// 2. Login Akun (Admin, Dosen & Mahasiswa)
 app.post('/api/auth/login', async (req, res) => {
-  const { username, password } = req.body;
-  const result = await auth.loginUser(username, password);
-  res.json(result);
+  try {
+    const { username, password } = req.body || {};
+    const result = await auth.loginUser(username, password);
+    res.json(result);
+  } catch (err) {
+    console.error('[AUTH LOGIN ERROR]', err);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server saat login.' });
+  }
 });
 
 // 2.1 Permintaan Kode Reset Kata Sandi (Lupa Kata Sandi)
 app.post('/api/auth/forgot-password', async (req, res) => {
-  const { email } = req.body;
-  const result = await auth.requestPasswordReset(email);
-  res.json(result);
+  try {
+    const { email } = req.body || {};
+    const result = await auth.requestPasswordReset(email);
+    res.json(result);
+  } catch (err) {
+    console.error('[AUTH FORGOT ERROR]', err);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server saat memproses permintaan reset.' });
+  }
 });
 
 // 2.2 Verifikasi Kode & Simpan Kata Sandi Baru
 app.post('/api/auth/reset-password', async (req, res) => {
-  const { email, code, newPassword } = req.body;
-  const result = await auth.resetPasswordWithCode(email, code, newPassword);
-  res.json(result);
+  try {
+    const { email, code, newPassword } = req.body || {};
+    const result = await auth.resetPasswordWithCode(email, code, newPassword);
+    res.json(result);
+  } catch (err) {
+    console.error('[AUTH RESET ERROR]', err);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server saat mereset kata sandi.' });
+  }
 });
 
-// 3. Verifikasi Status Sesi Aktif
-app.get('/api/auth/me', (req, res) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.replace(/^Bearer\s+/i, '');
-  const session = auth.verifySession(token);
-  if (!session) {
-    return res.status(401).json({ success: false, message: 'Sesi tidak valid atau telah kedaluwarsa.' });
-  }
+// 3. Verifikasi Status Sesi Aktif (JWT RBAC)
+app.get('/api/auth/me', verifyToken, (req, res) => {
   res.json({
     success: true,
-    user: {
-      username: session.username,
-      role: session.role || 'student',
-      classCode: session.classCode || null
-    }
+    user: req.user
   });
 });
 
@@ -229,41 +514,30 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 // ==========================================
-// ADMIN DASHBOARD REST API (KHUSUS AKUN ADMIN)
+// ADMIN DASHBOARD REST API (TINGKAT 1 - SUPERUSER)
 // ==========================================
 
-function requireAdmin(req, res, next) {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.replace(/^Bearer\s+/i, '');
-  const session = auth.verifySession(token);
-  if (!session || session.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Akses ditolak! Menu ini hanya untuk Akun Admin.' });
-  }
-  req.adminSession = session;
-  next();
-}
-
 // 1. Ambil Semua Folder / Kode Akses Kelas
-app.get('/api/admin/codes', requireAdmin, async (req, res) => {
+app.get('/api/admin/codes', verifyToken, isAdmin, async (req, res) => {
   const list = await auth.getAccessCodesList();
   res.json({ success: true, data: list });
 });
 
-// 2. Buat Kode Akses Baru dengan Kuota (cth: 32 Siswa)
-app.post('/api/admin/codes', requireAdmin, async (req, res) => {
-  const { code, name, quota } = req.body;
+// 2. Buat Kode Akses Baru dengan Kuota
+app.post('/api/admin/codes', verifyToken, isAdmin, async (req, res) => {
+  const { code, name, quota } = req.body || {};
   const result = await auth.createAccessCode(code, name, quota);
   res.json(result);
 });
 
 // 3. Hapus Kode Akses
-app.delete('/api/admin/codes/:code', requireAdmin, async (req, res) => {
+app.delete('/api/admin/codes/:code', verifyToken, isAdmin, async (req, res) => {
   const result = await auth.deleteAccessCode(req.params.code);
   res.json(result);
 });
 
-// 4. Pantau Seluruh Akun Siswa & Status Live Presentasi
-app.get('/api/admin/students', requireAdmin, async (req, res) => {
+// 4. Pantau Seluruh Akun Mahasiswa/Dosen & Status Live Presentasi
+app.get('/api/admin/students', verifyToken, isAdmin, async (req, res) => {
   const users = await auth.loadUsers();
   const codes = await auth.loadAccessCodes();
 
@@ -285,7 +559,10 @@ app.get('/api/admin/students', requireAdmin, async (req, res) => {
     const className = u.classCode && codes[u.classCode] ? codes[u.classCode].name : (u.classCode || 'Umum');
 
     studentsList.push({
+      id: u.id,
       username: u.username,
+      fullName: u.fullName || u.username,
+      role: u.role,
       email: u.email || '-',
       classCode: u.classCode || 'Umum',
       className,
@@ -298,25 +575,25 @@ app.get('/api/admin/students', requireAdmin, async (req, res) => {
 });
 
 // 5. Live Activity Stream untuk Admin Monitor
-app.get('/api/admin/live-activity', requireAdmin, (req, res) => {
+app.get('/api/admin/live-activity', verifyToken, isAdmin, (req, res) => {
   const list = Array.from(activePresentations.values());
   res.json({ success: true, data: list });
 });
 
 // 6. Status Database Online (MongoDB Atlas / File Lokal)
-app.get('/api/admin/db-status', requireAdmin, (req, res) => {
+app.get('/api/admin/db-status', verifyToken, isAdmin, (req, res) => {
   res.json({ success: true, data: auth.getDbStatus() });
 });
 
 // 7. Riwayat Log Aktivitas Presentasi di Database
-app.get('/api/admin/activity-logs', requireAdmin, async (req, res) => {
+app.get('/api/admin/activity-logs', verifyToken, isAdmin, async (req, res) => {
   const limit = parseInt(req.query.limit, 10) || 50;
   const logs = await auth.getActivityLogs(limit);
   res.json({ success: true, data: logs });
 });
 
-// 8. Ambil Seluruh Pengguna untuk Manajemen Admin (Lihat, Edit Password, Hapus User)
-app.get('/api/admin/users', requireAdmin, async (req, res) => {
+// 8. Ambil Seluruh Pengguna (Admin, Dosen, Mahasiswa)
+app.get('/api/admin/users', verifyToken, isAdmin, async (req, res) => {
   try {
     const list = await auth.getAllUsersDetailed();
     res.json({ success: true, data: list });
@@ -325,21 +602,50 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
   }
 });
 
-// 9. Admin Mengubah / Reset Kata Sandi Pengguna
-app.put('/api/admin/users/:username/password', requireAdmin, async (req, res) => {
-  const { newPassword } = req.body;
+// 8B. Admin Membuat Akun Baru (Dosen / Mahasiswa / Admin) dengan Bcrypt
+app.post('/api/admin/users', verifyToken, isAdmin, async (req, res) => {
+  try {
+    const result = await auth.adminCreateUser(req.body || {});
+    if (!result.success) return res.status(400).json(result);
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 8C. Admin Mengedit Profil / Role / Status Aktif Pengguna
+app.put('/api/admin/users/:identifier', verifyToken, isAdmin, async (req, res) => {
+  try {
+    const result = await auth.adminUpdateUser(req.params.identifier, req.body || {});
+    if (!result.success) return res.status(404).json(result);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 9. Admin Mengubah / Reset Kata Sandi Pengguna (Bcrypt Hash, Tanpa Plain-Text)
+app.put('/api/admin/users/:username/password', verifyToken, isAdmin, async (req, res) => {
+  const { newPassword } = req.body || {};
   const result = await auth.editUserPassword(req.params.username, newPassword);
   res.json(result);
 });
 
+app.put('/api/admin/users/:identifier/reset-password', verifyToken, isAdmin, async (req, res) => {
+  const { newPassword } = req.body || {};
+  const result = await auth.editUserPassword(req.params.identifier, newPassword);
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
 // 10. Admin Menghapus Akun Pengguna
-app.delete('/api/admin/users/:username', requireAdmin, async (req, res) => {
+app.delete('/api/admin/users/:username', verifyToken, isAdmin, async (req, res) => {
   const result = await auth.deleteUser(req.params.username);
   res.json(result);
 });
 
 // 11. Admin Memicu Pembersihan Berkas Kedaluwarsa (> 3 hari)
-app.post('/api/admin/files/cleanup', requireAdmin, async (req, res) => {
+app.post('/api/admin/files/cleanup', verifyToken, isAdmin, async (req, res) => {
   try {
     const result = await auth.cleanupExpiredFiles();
     const count = typeof result === 'object' ? result.deletedCount : result;
@@ -351,6 +657,543 @@ app.post('/api/admin/files/cleanup', requireAdmin, async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
+});
+
+// 12. Admin Monitoring Semua Room Kelas (Dosen Rooms + Participant Count)
+app.get('/api/admin/rooms', verifyToken, isAdmin, async (req, res) => {
+  try {
+    const campusRooms = await auth.getAllRooms();
+    const enriched = await Promise.all(
+      campusRooms.map(async (r) => {
+        const attendanceList = await auth.getAttendanceByRoom(r.roomId);
+        const roomFiles = await auth.getFilesByRoom(r.roomId);
+        const roomQuizzes = await auth.getQuizzesByRoom(r.roomId);
+        return {
+          ...r,
+          participantCount: attendanceList.length,
+          fileCount: roomFiles.length,
+          quizCount: roomQuizzes.length
+        };
+      })
+    );
+    res.json({ success: true, data: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 13. Admin Menutup Room Secara Paksa
+app.post('/api/admin/rooms/:roomId/force-close', verifyToken, isAdmin, async (req, res) => {
+  try {
+    const room = await auth.getRoomById(req.params.roomId);
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room kelas tidak ditemukan.' });
+    }
+
+    const updated = await auth.updateRoom(room.roomId, {
+      isActive: false,
+      isLocked: true,
+      closedBy: 'admin',
+      closedAt: new Date()
+    });
+
+    io.to(`class_room:${room.roomId}`).emit('room_force_closed', {
+      roomId: room.roomId,
+      message: 'Room kelas ditutup paksa oleh Administrator.'
+    });
+
+    await auth.recordActivityLog({
+      username: req.user.username,
+      roomCode: room.accessCode,
+      event: 'admin_force_close_room',
+      details: `Admin menutup paksa room ${room.courseName} (${room.accessCode})`
+    });
+
+    res.json({
+      success: true,
+      message: `Room ${room.courseName} (${room.accessCode}) berhasil ditutup paksa.`,
+      data: updated
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 14. Admin Melihat & Mengunduh Semua File (Materi Dosen & Tugas Mahasiswa)
+app.get('/api/admin/files', verifyToken, isAdmin, async (req, res) => {
+  try {
+    const files = await auth.getAllFiles();
+    const roomsList = await auth.getAllRooms();
+    const roomMap = new Map(roomsList.map(r => [r.roomId, r]));
+
+    const enriched = files.map(f => {
+      const rm = f.roomId ? roomMap.get(f.roomId) : null;
+      return {
+        ...f,
+        courseName: rm ? rm.courseName : '-',
+        className: rm ? rm.className : (f.classCode || 'Umum'),
+        accessCode: rm ? rm.accessCode : '-'
+      };
+    });
+
+    res.json({ success: true, data: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/admin/files/:fileId/download', verifyToken, isAdmin, async (req, res) => {
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || !fs.existsSync(file.filePath)) {
+    return res.status(404).json({ success: false, message: 'Berkas tidak ditemukan di server.' });
+  }
+  res.download(file.filePath, file.originalName);
+});
+
+// ==========================================
+// DOSEN REST API (TINGKAT 2 - PENGELOLA KELAS & PRESENTER)
+// ==========================================
+
+// 1. Dosen Membuat Room Kelas + Kode Akses 6 Karakter + QR Code
+app.post('/api/dosen/rooms', verifyToken, isDosen, async (req, res) => {
+  try {
+    const { courseName, className } = req.body || {};
+    if (!courseName || !className) {
+      return res.status(400).json({ success: false, message: 'Nama mata kuliah dan kelas wajib diisi!' });
+    }
+
+    let accessCode = generateCampusAccessCode();
+    while (await auth.getRoomByCode(accessCode)) {
+      accessCode = generateCampusAccessCode();
+    }
+
+    const room = await auth.createRoom({
+      dosenId: req.user.id,
+      dosenUsername: req.user.username,
+      dosenName: req.user.fullName,
+      courseName: courseName.trim(),
+      className: className.trim(),
+      accessCode
+    });
+
+    const reqHost = req.headers['x-forwarded-host'] || req.get('host') || `${localIp}:${PORT}`;
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+    const joinUrl = `${protocol}://${reqHost}/campus.html?code=${accessCode}`;
+    const qrDataUrl = await QRCode.toDataURL(joinUrl, { width: 260, margin: 2 });
+
+    await auth.recordActivityLog({
+      username: req.user.username,
+      classCode: room.className,
+      roomCode: accessCode,
+      event: 'dosen_create_room',
+      details: `Dosen membuat room ${room.courseName} (${room.className}) dengan kode ${accessCode}`
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Room ${room.courseName} berhasil dibuat dengan kode ${accessCode}!`,
+      data: { room, joinUrl, qrDataUrl }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 2. Dosen Melihat Daftar Room Miliknya Sendiri (Terisolasi dari Dosen Lain)
+app.get('/api/dosen/rooms', verifyToken, isDosen, async (req, res) => {
+  try {
+    const myRooms = await auth.getRoomsByDosen(req.user.id, req.user.username);
+    const enriched = await Promise.all(
+      myRooms.map(async (r) => {
+        const attendance = await auth.getAttendanceByRoom(r.roomId);
+        const files = await auth.getFilesByRoom(r.roomId);
+        const quizzes = await auth.getQuizzesByRoom(r.roomId);
+        const reqHost = req.headers['x-forwarded-host'] || req.get('host') || `${localIp}:${PORT}`;
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+        const joinUrl = `${protocol}://${reqHost}/campus.html?code=${r.accessCode}`;
+        return {
+          ...r,
+          joinUrl,
+          participantCount: attendance.length,
+          materiCount: files.filter(f => f.category === 'materi').length,
+          tugasCount: files.filter(f => f.category === 'tugas').length,
+          quizCount: quizzes.length
+        };
+      })
+    );
+    res.json({ success: true, data: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 3. Detail Room Milik Dosen (Dilindungi verifyRoomOwnership!)
+app.get('/api/dosen/rooms/:roomId', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const attendance = await auth.getAttendanceByRoom(req.room.roomId);
+  const files = await auth.getFilesByRoom(req.room.roomId);
+  const quizzes = await auth.getQuizzesByRoom(req.room.roomId);
+  const questions = await auth.getQuestionsByRoom(req.room.roomId);
+
+  const reqHost = req.headers['x-forwarded-host'] || req.get('host') || `${localIp}:${PORT}`;
+  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const joinUrl = `${protocol}://${reqHost}/campus.html?code=${req.room.accessCode}`;
+  const qrDataUrl = await QRCode.toDataURL(joinUrl, { width: 240, margin: 2 });
+
+  res.json({
+    success: true,
+    data: {
+      room: req.room,
+      joinUrl,
+      qrDataUrl,
+      attendance,
+      files,
+      quizzes,
+      questions
+    }
+  });
+});
+
+// 4. Dosen Mengunci / Membuka / Menutup Room Miliknya
+app.patch('/api/dosen/rooms/:roomId/status', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const { isLocked, isActive } = req.body || {};
+  const updates = {};
+  if (typeof isLocked === 'boolean') updates.isLocked = isLocked;
+  if (typeof isActive === 'boolean') {
+    updates.isActive = isActive;
+    if (!isActive) {
+      updates.closedBy = 'dosen';
+      updates.closedAt = new Date();
+      io.to(`class_room:${req.room.roomId}`).emit('room_closed', {
+        roomId: req.room.roomId,
+        message: 'Sesi kelas telah ditutup oleh Dosen.'
+      });
+    } else {
+      updates.closedBy = null;
+      updates.closedAt = null;
+    }
+  }
+  const updated = await auth.updateRoom(req.room.roomId, updates);
+  io.to(`class_room:${req.room.roomId}`).emit('room_status_updated', updated);
+  res.json({ success: true, data: updated });
+});
+
+// 5. Dosen Mengunggah Materi Presentasi (PDF/PPTX/DOCX/XLSX) ke Room Miliknya
+app.post('/api/dosen/rooms/:roomId/files', verifyToken, isDosen, verifyRoomOwnership, (req, res) => {
+  upload.single('file')(req, res, async (err) => {
+    if (err) return res.status(400).json({ success: false, message: err.message });
+    if (!req.file) return res.status(400).json({ success: false, message: 'Pilih berkas materi terlebih dahulu!' });
+
+    try {
+      const ext = path.extname(req.file.originalname).toLowerCase().replace('.', '');
+      let fileType = 'other';
+      if (ext === 'pdf') fileType = 'pdf';
+      else if (['pptx', 'ppt'].includes(ext)) fileType = 'pptx';
+      else if (['docx', 'doc'].includes(ext)) fileType = 'docx';
+      else if (['xlsx', 'xls'].includes(ext)) fileType = 'xlsx';
+
+      const downloadable = String(req.body?.isDownloadableByMahasiswa) === 'true' || req.body?.isDownloadableByMahasiswa === true;
+
+      const savedFile = await auth.saveUserFile({
+        roomId: req.room.roomId,
+        uploadedBy: req.user.id,
+        username: req.user.username,
+        uploaderRole: 'dosen',
+        category: 'materi',
+        classCode: req.room.accessCode,
+        originalName: req.file.originalname,
+        storedName: req.file.filename,
+        filePath: req.file.path,
+        fileType,
+        mimeType: req.file.mimetype,
+        fileSize: req.file.size,
+        isDownloadableByMahasiswa: downloadable
+      });
+
+      await auth.updateRoom(req.room.roomId, { activeFileId: savedFile.fileId });
+      io.to(`class_room:${req.room.roomId}`).emit('material_synced', {
+        roomId: req.room.roomId,
+        file: savedFile
+      });
+
+      res.status(201).json({ success: true, message: 'Materi berhasil diunggah ke room.', data: savedFile });
+    } catch (e) {
+      res.status(500).json({ success: false, message: e.message });
+    }
+  });
+});
+
+// 6. Dosen Mengatur Izin Unduh Materi / Menjadikan Materi Aktif
+app.patch('/api/dosen/rooms/:roomId/files/:fileId', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || file.roomId !== req.room.roomId) {
+    return res.status(404).json({ success: false, message: 'File tidak ditemukan di room milik Anda.' });
+  }
+
+  const updates = {};
+  if (typeof req.body?.isDownloadableByMahasiswa === 'boolean') {
+    updates.isDownloadableByMahasiswa = req.body.isDownloadableByMahasiswa;
+  }
+  const updated = Object.keys(updates).length > 0 ? await auth.updateFileMeta(file.fileId, updates) : file;
+
+  if (req.body?.setActive) {
+    await auth.updateRoom(req.room.roomId, { activeFileId: file.fileId, currentSlide: 1 });
+    io.to(`class_room:${req.room.roomId}`).emit('material_synced', { roomId: req.room.roomId, file: updated });
+  } else {
+    io.to(`class_room:${req.room.roomId}`).emit('file_permissions_updated', updated);
+  }
+
+  res.json({ success: true, data: updated });
+});
+
+// 7. Dosen Melihat & Mengunduh File (Tugas Mahasiswa & Materi) Khusus Room Miliknya
+app.get('/api/dosen/rooms/:roomId/files', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const files = await auth.getFilesByRoom(req.room.roomId);
+  res.json({ success: true, data: files });
+});
+
+app.get('/api/dosen/rooms/:roomId/files/:fileId/download', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  // Validasi Ganda (Compound Scoping): File harus berada di dalam roomId milik Dosen ini!
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || file.roomId !== req.room.roomId || !fs.existsSync(file.filePath)) {
+    return res.status(404).json({
+      success: false,
+      message: 'Berkas tidak ditemukan di dalam room milik Anda.'
+    });
+  }
+  res.download(file.filePath, file.originalName);
+});
+
+// 8. Dosen Melihat Kehadiran Mahasiswa Khusus Room Miliknya
+app.get('/api/dosen/rooms/:roomId/attendance', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const list = await auth.getAttendanceByRoom(req.room.roomId);
+  res.json({ success: true, data: list });
+});
+
+// 9. Dosen Membuat, Melihat, dan Menutup Kuis Live
+app.post('/api/dosen/rooms/:roomId/quizzes', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const { question, options, correctOptionIndex } = req.body || {};
+  if (!question || !Array.isArray(options) || options.length < 2) {
+    return res.status(400).json({ success: false, message: 'Pertanyaan kuis dan minimal 2 pilihan wajib diisi!' });
+  }
+  const quiz = await auth.createQuiz({
+    roomId: req.room.roomId,
+    createdBy: req.user.id,
+    question,
+    options,
+    correctOptionIndex
+  });
+
+  io.to(`class_room:${req.room.roomId}`).emit('quiz_launched', quiz);
+  res.status(201).json({ success: true, data: quiz });
+});
+
+app.get('/api/dosen/rooms/:roomId/quizzes', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const quizzes = await auth.getQuizzesByRoom(req.room.roomId);
+  res.json({ success: true, data: quizzes });
+});
+
+app.patch('/api/dosen/rooms/:roomId/quizzes/:quizId/close', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const quiz = await auth.closeQuiz(req.params.quizId, req.room.roomId);
+  if (!quiz) return res.status(404).json({ success: false, message: 'Kuis tidak ditemukan.' });
+  io.to(`class_room:${req.room.roomId}`).emit('quiz_closed', quiz);
+  res.json({ success: true, data: quiz });
+});
+
+// 10. Dosen Export Rekap Kehadiran, Tugas & Hasil Kuis (CSV) Khusus Room Miliknya
+app.get('/api/dosen/rooms/:roomId/recap/export', verifyToken, isDosen, verifyRoomOwnership, async (req, res) => {
+  const attendance = await auth.getAttendanceByRoom(req.room.roomId);
+  const quizzes = await auth.getQuizzesByRoom(req.room.roomId);
+  const files = await auth.getFilesByRoom(req.room.roomId, 'tugas');
+
+  const header = 'NIM,Nama Lengkap,Username,Waktu Hadir,Jumlah Tugas Diunggah,Jawaban Kuis Benar,Total Kuis\n';
+  const rows = attendance.map(att => {
+    const taskCount = files.filter(f => f.uploadedBy === att.mahasiswaId || f.username.toLowerCase() === att.mahasiswaUsername.toLowerCase()).length;
+    let correctCount = 0;
+    quizzes.forEach(q => {
+      const resp = (q.responses || []).find(r => r.mahasiswaId === att.mahasiswaId || r.mahasiswaUsername.toLowerCase() === att.mahasiswaUsername.toLowerCase());
+      if (resp && resp.isCorrect) correctCount++;
+    });
+    const esc = (v) => `"${String(v || '-').replace(/"/g, '""')}"`;
+    return [
+      esc(att.nimOrNidn || '-'),
+      esc(att.fullName || att.mahasiswaUsername),
+      esc(att.mahasiswaUsername),
+      esc(att.joinedAt),
+      taskCount,
+      correctCount,
+      quizzes.length
+    ].join(',');
+  });
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="rekap-${req.room.accessCode}.csv"`);
+  res.send('\uFEFF' + header + rows.join('\n'));
+});
+
+// ==========================================
+// MAHASISWA REST API (TINGKAT 3 - PESERTA KELAS)
+// ==========================================
+
+// 1. Mahasiswa Bergabung ke Room Dosen Menggunakan Kode Akses (Sekaligus Catat Kehadiran)
+app.post('/api/mahasiswa/rooms/join', verifyToken, isMahasiswa, async (req, res) => {
+  try {
+    const code = String(req.body?.accessCode || '').toUpperCase().trim();
+    if (!code) {
+      return res.status(400).json({ success: false, message: 'Kode akses kelas wajib diisi!' });
+    }
+
+    const room = await auth.getRoomByCode(code);
+    if (!room || !room.isActive) {
+      return res.status(404).json({ success: false, message: 'Room kelas tidak ditemukan atau sudah ditutup.' });
+    }
+    if (room.isLocked) {
+      return res.status(403).json({ success: false, message: 'Room sedang dikunci oleh Dosen!' });
+    }
+
+    const attendance = await auth.upsertAttendance({
+      roomId: room.roomId,
+      mahasiswaId: req.user.id,
+      mahasiswaUsername: req.user.username,
+      fullName: req.user.fullName,
+      nimOrNidn: req.user.nimOrNidn
+    });
+
+    io.to(`class_room:${room.roomId}`).emit('attendance_updated', attendance);
+
+    await auth.recordActivityLog({
+      username: req.user.username,
+      classCode: room.className,
+      roomCode: room.accessCode,
+      event: 'mahasiswa_join_room',
+      details: `Mahasiswa ${req.user.username} bergabung ke kelas ${room.courseName} (${room.accessCode})`
+    });
+
+    res.json({
+      success: true,
+      message: `Berhasil bergabung ke kelas ${room.courseName}!`,
+      data: { room, attendance }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 2. Mahasiswa Melihat Daftar Room yang Pernah Diikuti
+app.get('/api/mahasiswa/rooms', verifyToken, isMahasiswa, async (req, res) => {
+  const joined = await auth.getRoomsJoinedByMahasiswa(req.user.id);
+  res.json({ success: true, data: joined });
+});
+
+// 3. Mahasiswa Mengambil State Lengkap Room (Slide Saat Ini, Materi, Kuis, Tanya Jawab)
+app.get('/api/mahasiswa/rooms/:roomId/state', verifyToken, isMahasiswa, verifyRoomParticipant, async (req, res) => {
+  const files = await auth.getFilesByRoom(req.room.roomId);
+  const materials = files.filter(f => f.category === 'materi');
+  const myTasks = files.filter(f => f.category === 'tugas' && (f.uploadedBy === req.user.id || f.username.toLowerCase() === req.user.username.toLowerCase()));
+  const quizzes = await auth.getQuizzesByRoom(req.room.roomId);
+  const questions = await auth.getQuestionsByRoom(req.room.roomId);
+
+  res.json({
+    success: true,
+    data: {
+      room: req.room,
+      materials,
+      myTasks,
+      quizzes: quizzes.map(q => ({
+        ...q,
+        myResponse: (q.responses || []).find(r => r.mahasiswaId === req.user.id) || null,
+        totalResponses: (q.responses || []).length,
+        responses: undefined
+      })),
+      questions
+    }
+  });
+});
+
+// 4. Mahasiswa Mengunduh Materi (Hanya Jika Diizinkan Dosen) atau Tugas Sendiri
+app.get('/api/mahasiswa/rooms/:roomId/files/:fileId/download', verifyToken, isMahasiswa, verifyRoomParticipant, async (req, res) => {
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || file.roomId !== req.room.roomId || !fs.existsSync(file.filePath)) {
+    return res.status(404).json({ success: false, message: 'Berkas tidak ditemukan di room ini.' });
+  }
+
+  if (file.category === 'materi') {
+    if (!file.isDownloadableByMahasiswa) {
+      return res.status(403).json({ success: false, message: 'Dosen belum mengizinkan mahasiswa mengunduh materi ini.' });
+    }
+    return res.download(file.filePath, file.originalName);
+  }
+
+  if (file.category === 'tugas' && (file.uploadedBy === req.user.id || file.username.toLowerCase() === req.user.username.toLowerCase())) {
+    return res.download(file.filePath, file.originalName);
+  }
+
+  return res.status(403).json({ success: false, message: 'Akses ditolak!' });
+});
+
+// 5. Mahasiswa Mengunggah File Tugas ke dalam Room
+app.post('/api/mahasiswa/rooms/:roomId/tasks', verifyToken, isMahasiswa, verifyRoomParticipant, (req, res) => {
+  upload.single('file')(req, res, async (err) => {
+    if (err) return res.status(400).json({ success: false, message: err.message });
+    if (!req.file) return res.status(400).json({ success: false, message: 'Pilih berkas tugas terlebih dahulu!' });
+
+    try {
+      const ext = path.extname(req.file.originalname).toLowerCase().replace('.', '');
+      let fileType = 'other';
+      if (ext === 'pdf') fileType = 'pdf';
+      else if (['pptx', 'ppt'].includes(ext)) fileType = 'pptx';
+      else if (['docx', 'doc'].includes(ext)) fileType = 'docx';
+      else if (['xlsx', 'xls'].includes(ext)) fileType = 'xlsx';
+
+      const savedTask = await auth.saveUserFile({
+        roomId: req.room.roomId,
+        uploadedBy: req.user.id,
+        username: req.user.username,
+        uploaderRole: 'mahasiswa',
+        category: 'tugas',
+        classCode: req.room.accessCode,
+        originalName: req.file.originalname,
+        storedName: req.file.filename,
+        filePath: req.file.path,
+        fileType,
+        mimeType: req.file.mimetype,
+        fileSize: req.file.size,
+        isDownloadableByMahasiswa: false
+      });
+
+      io.to(`class_room:${req.room.roomId}`).emit('task_submitted', savedTask);
+      res.status(201).json({ success: true, message: 'Tugas berhasil dikumpulkan ke room!', data: savedTask });
+    } catch (e) {
+      res.status(500).json({ success: false, message: e.message });
+    }
+  });
+});
+
+// 6. Mahasiswa Menjawab Kuis Live via REST API
+app.post('/api/mahasiswa/rooms/:roomId/quizzes/:quizId/answer', verifyToken, isMahasiswa, verifyRoomParticipant, async (req, res) => {
+  const result = await auth.submitQuizAnswer({
+    quizId: req.params.quizId,
+    roomId: req.room.roomId,
+    mahasiswaId: req.user.id,
+    mahasiswaUsername: req.user.username,
+    fullName: req.user.fullName,
+    selectedOptionIndex: req.body?.selectedOptionIndex
+  });
+
+  if (!result.success) return res.status(400).json(result);
+
+  io.to(`class_room:${req.room.roomId}`).emit('quiz_stats_updated', result.quiz);
+  res.json({ success: true, isCorrect: result.isCorrect, message: 'Jawaban kuis berhasil dikirim!' });
+});
+
+// 7. Stream Berkas untuk Viewer (Admin / Pemilik / Dosen Room / Mahasiswa Peserta Room)
+app.get('/api/campus/rooms/:roomId/files/:fileId/view', verifyToken, verifyRoomParticipant, async (req, res) => {
+  const file = await auth.getFileById(req.params.fileId);
+  if (!file || file.roomId !== req.room.roomId || !fs.existsSync(file.filePath)) {
+    return res.status(404).send('Berkas tidak ditemukan.');
+  }
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+  fs.createReadStream(file.filePath).pipe(res);
 });
 
 // ==========================================
@@ -432,6 +1275,96 @@ app.get('/api/files/my-files', async (req, res) => {
   res.json({ success: true, data: files });
 });
 
+// 2B. Ambil Daftar File Presentasi Website yang Berhak Diakses Room Aktif (JWT atau Token Controller Room)
+app.get('/api/presentations', async (req, res) => {
+  const ALLOWED_PRESENTATION_FORMATS = new Set(['pdf', 'pptx', 'ppt', 'docx', 'doc', 'xlsx', 'xls']);
+
+  function isPresentationFile(f) {
+    if (!f || !f.filePath || !fs.existsSync(f.filePath)) return false;
+    const ext = path.extname(f.originalName || '').toLowerCase().replace('.', '');
+    const fmt = (f.fileType || '').toLowerCase();
+    return ALLOWED_PRESENTATION_FORMATS.has(fmt) || ALLOWED_PRESENTATION_FORMATS.has(ext);
+  }
+
+  function mapPresentationList(files) {
+    const seen = new Set();
+    const result = [];
+    for (const f of files) {
+      if (!f || seen.has(f.fileId) || !isPresentationFile(f)) continue;
+      seen.add(f.fileId);
+      const ext = path.extname(f.originalName || '').toLowerCase().replace('.', '');
+      const format = (f.fileType && f.fileType !== 'other') ? f.fileType : ext;
+      result.push({
+        id: f.fileId,
+        title: f.originalName,
+        format,
+        url: `/api/files/raw/${f.fileId}`,
+        size: f.fileSize || 0,
+        uploadedAt: f.uploadedAt || null
+      });
+    }
+    return result;
+  }
+
+  async function resolveFilesForRoom(roomData, jwtUser) {
+    if (!roomData) {
+      if (jwtUser && jwtUser.role === 'admin') {
+        return mapPresentationList(await auth.getAllFiles());
+      }
+      if (jwtUser) {
+        return mapPresentationList(await auth.getUserFiles(jwtUser.username));
+      }
+      return [];
+    }
+
+    const combined = [];
+    if (roomData.ownerUsername) {
+      combined.push(...(await auth.getUserFiles(roomData.ownerUsername)));
+    }
+    if (roomData.classCode) {
+      const allFiles = await auth.getAllFiles();
+      allFiles.forEach(f => {
+        if (f.classCode === roomData.classCode && f.category === 'materi') {
+          combined.push(f);
+        }
+      });
+    }
+    return mapPresentationList(combined);
+  }
+
+  try {
+    const roomCodeParam = String(req.query.roomCode || req.query.room || '').toUpperCase().trim();
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const providedToken = String(req.query.token || req.headers['x-controller-token'] || bearerToken || '').trim();
+
+    const roomData = roomCodeParam && rooms.has(roomCodeParam) ? rooms.get(roomCodeParam) : null;
+
+    // Jalur 1: Token controller room aktif (QR pairing)
+    if (roomData && roomData.secretToken && providedToken && providedToken === roomData.secretToken) {
+      const data = await resolveFilesForRoom(roomData, null);
+      return res.json({ success: true, data });
+    }
+
+    // Jalur 2: JWT Token via middleware verifyToken
+    return verifyToken(req, res, async () => {
+      if (roomCodeParam && !roomData) {
+        return res.status(404).json({ success: false, message: 'Room presentasi tidak ditemukan atau sudah berakhir.' });
+      }
+      if (roomData) {
+        const isOwner = (roomData.ownerUsername || '').toLowerCase() === req.user.username.toLowerCase();
+        if (req.user.role !== 'admin' && !isOwner) {
+          return res.status(403).json({ success: false, message: 'Akses ditolak untuk daftar file room ini.' });
+        }
+      }
+      const data = await resolveFilesForRoom(roomData, req.user);
+      return res.json({ success: true, data });
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat daftar presentasi.' });
+  }
+});
+
 // 3. Hapus Berkas Tugas
 app.delete('/api/files/:fileId', async (req, res) => {
   const authHeader = req.headers.authorization || '';
@@ -477,6 +1410,175 @@ app.get('/api/files/raw/:fileId', async (req, res) => {
   fs.createReadStream(file.filePath).pipe(res);
 });
 
+// 5. Export Data Slide + Anotasi Ternormalisasi (0..1) per Room (Host / Campus / Admin / Peserta)
+app.get('/api/rooms/:roomId/export-annotated', verifyToken, async (req, res) => {
+  try {
+    const rawId = String(req.params.roomId || '').trim();
+    if (!rawId) {
+      return res.status(400).json({ success: false, message: 'Parameter roomId wajib diisi.' });
+    }
+
+    let campusRoom = await auth.getRoomById(rawId);
+    if (!campusRoom) {
+      campusRoom = await auth.getRoomByCode(rawId.toUpperCase());
+    }
+
+    const snapshot = await findPersistedRoomSnapshot(campusRoom ? campusRoom.roomId : rawId);
+    if (!campusRoom && !snapshot) {
+      return res.status(404).json({ success: false, message: 'Room atau snapshot anotasi tidak ditemukan.' });
+    }
+
+    // Validasi akses: Admin / Pemilik Room / Peserta Kelas
+    const isAdminUser = req.user.role === 'admin';
+    let hasAccess = isAdminUser;
+
+    if (!hasAccess && campusRoom) {
+      const isCampusOwner =
+        String(campusRoom.dosenId) === String(req.user.id) ||
+        (campusRoom.dosenUsername || '').toLowerCase() === req.user.username.toLowerCase();
+      const isParticipant = req.user.role === 'mahasiswa'
+        ? Boolean(await auth.getAttendanceRecord(campusRoom.roomId, req.user.id))
+        : false;
+      hasAccess = isCampusOwner || isParticipant;
+    }
+
+    if (!hasAccess && snapshot) {
+      const isLiveOwner = (snapshot.ownerUsername || '').toLowerCase() === req.user.username.toLowerCase();
+      let isLinkedAccess = false;
+      if (snapshot.linkedCampusRoomId) {
+        const linkedRoom = await auth.getRoomById(snapshot.linkedCampusRoomId);
+        if (linkedRoom) {
+          const isOwner = String(linkedRoom.dosenId) === String(req.user.id) ||
+            (linkedRoom.dosenUsername || '').toLowerCase() === req.user.username.toLowerCase();
+          const isJoined = req.user.role === 'mahasiswa'
+            ? Boolean(await auth.getAttendanceRecord(linkedRoom.roomId, req.user.id))
+            : false;
+          isLinkedAccess = isOwner || isJoined;
+        }
+      }
+      const isSameClass = Boolean(
+        snapshot.classCode && req.user.classCode &&
+        String(snapshot.classCode).toLowerCase() === String(req.user.classCode).toLowerCase()
+      );
+      hasAccess = isLiveOwner || isLinkedAccess || isSameClass;
+    }
+
+    if (!hasAccess) {
+      return res.status(403).json({ success: false, message: 'Akses ditolak! Anda bukan pemilik atau peserta room ini.' });
+    }
+
+    const mergedAnnotations = normalizeAnnotationsMap({
+      ...(campusRoom && campusRoom.annotations ? campusRoom.annotations : {}),
+      ...(snapshot && snapshot.annotations ? snapshot.annotations : {})
+    });
+    const slideSnapshots = (snapshot && snapshot.slideSnapshots && typeof snapshot.slideSnapshots === 'object')
+      ? snapshot.slideSnapshots
+      : {};
+
+    let activeFile = null;
+    const activeFileId = (campusRoom && campusRoom.activeFileId) || (snapshot && snapshot.activeFileId) || null;
+    if (activeFileId) {
+      const f = await auth.getFileById(activeFileId);
+      if (f) {
+        activeFile = {
+          fileId: f.fileId,
+          originalName: f.originalName,
+          fileType: f.fileType,
+          viewUrl: campusRoom
+            ? `/api/campus/rooms/${encodeURIComponent(campusRoom.roomId)}/files/${encodeURIComponent(f.fileId)}/view`
+            : `/api/files/raw/${encodeURIComponent(f.fileId)}`
+        };
+      }
+    }
+
+    // Susun daftar slide + anotasi ternormalisasi (0..1)
+    const keysSet = new Set([
+      ...Object.keys(slideSnapshots),
+      ...Object.keys(mergedAnnotations)
+    ]);
+
+    const slidesByKey = new Map();
+    for (const key of keysSet) {
+      const snap = slideSnapshots[key] || {};
+      const parts = String(key).split(':');
+      const inferredIdx = parts.length > 1 && !isNaN(Number(parts[parts.length - 1]))
+        ? Number(parts[parts.length - 1])
+        : (typeof snap.current === 'number' ? snap.current : 0);
+
+      slidesByKey.set(key, {
+        slideKey: key,
+        slideIndex: inferredIdx,
+        slideNumber: inferredIdx + 1,
+        mode: snap.mode || (parts.length > 1 ? parts[0] : (snapshot && snapshot.mode) || 'default'),
+        title: snap.title || null,
+        aspectRatio: snap.aspectRatio || (16 / 9),
+        isBlank: Boolean(snap.isBlank),
+        isPptx: Boolean(snap.isPptx),
+        html: snap.html || null,
+        imageDataUrl: snap.imageDataUrl || null,
+        annotations: mergedAnnotations[key] || []
+      });
+    }
+
+    const totalSlides = Math.max(
+      1,
+      Number((campusRoom && campusRoom.totalSlides) || (snapshot && snapshot.totalSlides) || slidesByKey.size || 1)
+    );
+    const defaultMode = (activeFile && activeFile.fileType && activeFile.fileType !== 'other')
+      ? activeFile.fileType
+      : ((snapshot && snapshot.mode) || 'default');
+
+    if (campusRoom || slidesByKey.size === 0) {
+      for (let idx = 0; idx < totalSlides; idx++) {
+        const expectedKey = `${defaultMode}:${idx}`;
+        const hasAnyForIdx = Array.from(slidesByKey.values()).some(s => s.slideIndex === idx);
+        if (!hasAnyForIdx) {
+          slidesByKey.set(expectedKey, {
+            slideKey: expectedKey,
+            slideIndex: idx,
+            slideNumber: idx + 1,
+            mode: defaultMode,
+            title: campusRoom ? `${campusRoom.courseName} — Slide ${idx + 1}` : `Slide ${idx + 1}`,
+            aspectRatio: 16 / 9,
+            isBlank: false,
+            isPptx: defaultMode === 'pptx',
+            html: null,
+            imageDataUrl: null,
+            annotations: mergedAnnotations[expectedKey] || mergedAnnotations[`default:${idx}`] || mergedAnnotations[String(idx)] || []
+          });
+        }
+      }
+    }
+
+    const slides = Array.from(slidesByKey.values()).sort((a, b) => a.slideIndex - b.slideIndex);
+
+    return res.json({
+      success: true,
+      data: {
+        room: {
+          roomId: campusRoom ? campusRoom.roomId : ((snapshot && snapshot.roomId) || rawId),
+          roomCode: (snapshot && snapshot.roomCode) || (campusRoom && campusRoom.accessCode) || null,
+          accessCode: campusRoom ? campusRoom.accessCode : null,
+          courseName: campusRoom ? campusRoom.courseName : ((snapshot && snapshot.courseName) || 'Presentasi VirtualClicker'),
+          className: campusRoom ? campusRoom.className : ((snapshot && snapshot.className) || null),
+          ownerUsername: campusRoom ? campusRoom.dosenUsername : ((snapshot && snapshot.ownerUsername) || null),
+          mode: defaultMode,
+          currentSlide: campusRoom ? (campusRoom.currentSlide || 1) : (((snapshot && snapshot.currentSlide) || 0) + 1),
+          totalSlides,
+          activeFileId
+        },
+        activeFile,
+        slides,
+        annotationsBySlide: mergedAnnotations,
+        exportedAt: new Date().toISOString()
+      }
+    });
+  } catch (err) {
+    console.error('[EXPORT ANNOTATED ERROR]', err);
+    return res.status(500).json({ success: false, message: 'Gagal mengekspor data slide dan anotasi room.' });
+  }
+});
+
 // ==========================================
 // QR CODE & SERVER INFO ENDPOINTS
 // ==========================================
@@ -514,6 +1616,7 @@ app.get('/api/qr', async (req, res) => {
 });
 
 app.get('/api/info', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({
     localIp,
     port: PORT,
@@ -524,6 +1627,8 @@ app.get('/api/info', (req, res) => {
 // ==========================================
 // WEBSOCKETS ENGINE (LIVE MONITOR & SLIDE CONTROL)
 // ==========================================
+
+io.use(verifySocketToken);
 
 io.on('connection', (socket) => {
   let currentRoom = null;
@@ -549,7 +1654,7 @@ io.on('connection', (socket) => {
   });
 
   // 1. Host mendaftar ruangan baru
-  socket.on('create_room', ({ authToken }, callback) => {
+  socket.on('create_room', async ({ authToken, campusRoomId } = {}, callback) => {
     const session = auth.verifySession(authToken);
     if (!session) {
       if (typeof callback === 'function') {
@@ -559,6 +1664,31 @@ io.on('connection', (socket) => {
     }
 
     loggedUsername = session.username;
+
+    let linkedCampusRoom = null;
+    if (campusRoomId) {
+      const candidate = await auth.getRoomById(String(campusRoomId).trim());
+      if (candidate) {
+        const canLink = session.role === 'admin' ||
+          String(candidate.dosenId) === String(session.id) ||
+          (candidate.dosenUsername || '').toLowerCase() === session.username.toLowerCase();
+        if (canLink) linkedCampusRoom = candidate;
+      }
+    }
+
+    let restoredAnnotations = {};
+    let restoredSlideSnapshots = {};
+    if (linkedCampusRoom) {
+      const existingSnap = await findPersistedRoomSnapshot(linkedCampusRoom.roomId);
+      if (existingSnap && existingSnap.annotations) {
+        restoredAnnotations = normalizeAnnotationsMap(existingSnap.annotations);
+      } else if (linkedCampusRoom.annotations) {
+        restoredAnnotations = normalizeAnnotationsMap(linkedCampusRoom.annotations);
+      }
+      if (existingSnap && existingSnap.slideSnapshots) {
+        restoredSlideSnapshots = sanitizeSlideSnapshotsMap(existingSnap.slideSnapshots);
+      }
+    }
 
     let roomCode = generateRoomCode();
     while (rooms.has(roomCode)) {
@@ -571,17 +1701,26 @@ io.on('connection', (socket) => {
     userRole = 'host';
     socket.join(roomCode);
 
-    rooms.set(roomCode, {
+    const newRoomData = {
+      roomCode,
       hostSocketId: socket.id,
       controllerSocketId: null,
       secretToken,
       isLocked: false,
       ownerUsername: session.username,
-      classCode: session.classCode || null,
+      classCode: (linkedCampusRoom && linkedCampusRoom.className) || session.classCode || null,
+      linkedCampusRoomId: linkedCampusRoom ? linkedCampusRoom.roomId : null,
+      courseName: linkedCampusRoom ? linkedCampusRoom.courseName : null,
+      className: linkedCampusRoom ? linkedCampusRoom.className : null,
+      activeFileId: linkedCampusRoom ? linkedCampusRoom.activeFileId : null,
       slideIndex: 0,
-      annotations: {},
+      annotations: restoredAnnotations,
+      slideSnapshots: restoredSlideSnapshots,
+      speakerNotes: {},
       createdAt: Date.now()
-    });
+    };
+    rooms.set(roomCode, newRoomData);
+    saveRoomSnapshotImmediate(roomCode, newRoomData).catch(() => {});
 
     // Catat ke live presentation tracking agar Admin bisa memantau
     activePresentations.set(session.username.toLowerCase(), {
@@ -619,7 +1758,9 @@ io.on('connection', (socket) => {
         secretToken,
         ip: localIp,
         owner: session.username,
-        role: session.role
+        role: session.role,
+        linkedCampusRoomId: newRoomData.linkedCampusRoomId || null,
+        annotations: restoredAnnotations || {}
       });
     }
   });
@@ -706,7 +1847,11 @@ io.on('connection', (socket) => {
         success: true,
         room: normalizedRoom,
         token: roomData.secretToken,
-        currentSlide: roomData.slideIndex
+        currentSlide: roomData.slideIndex,
+        slideKey: roomData.currentSlideKey || null,
+        lastSlidePreview: roomData.lastSlidePreview || null,
+        annotations: roomData.annotations || {},
+        speakerNotes: roomData.speakerNotes || {}
       });
     }
   });
@@ -827,6 +1972,7 @@ io.on('connection', (socket) => {
     if (roomData.annotations[slideKey].length > 150) {
       roomData.annotations[slideKey].shift();
     }
+    scheduleRoomSnapshotSave(code, roomData);
 
     socket.to(code).emit('draw_start', { ...stroke, slideKey });
   });
@@ -843,6 +1989,7 @@ io.on('connection', (socket) => {
         stroke.points.push({ x: data.x, y: data.y });
       }
     }
+    scheduleRoomSnapshotSave(code, roomData);
     socket.to(code).emit('draw_move', {
       strokeId: data.strokeId,
       x: data.x,
@@ -856,6 +2003,7 @@ io.on('connection', (socket) => {
     if (!resolved || !data) return;
     const { code, roomData } = resolved;
     const slideKey = String(data.slideKey || roomData.currentSlideKey || roomData.slideIndex || 0);
+    saveRoomSnapshotImmediate(code, roomData).catch(() => {});
     socket.to(code).emit('draw_end', { strokeId: data.strokeId, slideKey });
   });
 
@@ -870,6 +2018,7 @@ io.on('connection', (socket) => {
       const removed = strokes.pop();
       removedId = removed ? removed.id : null;
     }
+    saveRoomSnapshotImmediate(code, roomData).catch(() => {});
     socket.to(code).emit('draw_undo', { slideKey, strokeId: removedId });
   });
 
@@ -881,15 +2030,47 @@ io.on('connection', (socket) => {
     if (roomData.annotations) {
       roomData.annotations[slideKey] = [];
     }
+    saveRoomSnapshotImmediate(code, roomData).catch(() => {});
     socket.to(code).emit('draw_clear', { slideKey });
   });
+
+  function emitRoomEventWithPrivateNotes(roomCode, senderSocketId, eventName, data) {
+    const roomData = rooms.get(roomCode);
+    const publicPayload = data && typeof data === 'object' ? { ...data } : data;
+    if (publicPayload && typeof publicPayload === 'object') {
+      delete publicPayload.speakerNote;
+      delete publicPayload.speakerNotes;
+    }
+    const slideKey = (publicPayload && publicPayload.slideKey) || (roomData && roomData.currentSlideKey) || 'default:0';
+    const roomSockets = io.sockets.adapter.rooms.get(roomCode);
+    if (!roomSockets) return;
+
+    for (const sid of roomSockets) {
+      if (sid === senderSocketId) continue;
+      const targetSocket = io.sockets.sockets.get(sid);
+      if (!targetSocket) continue;
+      if (roomData && sid === roomData.controllerSocketId) {
+        const notesMap = roomData.speakerNotes || {};
+        targetSocket.emit(eventName, {
+          ...publicPayload,
+          slideKey,
+          speakerNote: notesMap[slideKey] || '',
+          speakerNotes: notesMap
+        });
+      } else {
+        targetSocket.emit(eventName, publicPayload);
+      }
+    }
+  }
 
   // 9. Sinkronisasi Slide
   socket.on('sync_slide', (data) => {
     if (!currentRoom) return;
     const roomData = rooms.get(currentRoom);
-    if (roomData) {
+    if (roomData && data) {
       roomData.slideIndex = data.current;
+      roomData.mode = data.mode || roomData.mode || 'default';
+      if (typeof data.total === 'number') roomData.totalSlides = data.total;
       roomData.currentSlideKey = data.slideKey || `${data.mode || 'default'}:${data.current}`;
       
       if (roomData.ownerUsername) {
@@ -901,8 +2082,219 @@ io.on('connection', (socket) => {
           broadcastActivityToAdmin();
         }
       }
+      scheduleRoomSnapshotSave(currentRoom, roomData);
     }
-    socket.to(currentRoom).emit('sync_slide', data);
+    emitRoomEventWithPrivateNotes(currentRoom, socket.id, 'sync_slide', data);
+  });
+
+  // 9B. Mirror Preview Slide / PPT / PDF / Word / Excel dari Host ke Controller HP
+  socket.on('slide_preview', (data) => {
+    if (!currentRoom || !data) return;
+    const publicPreview = { ...data };
+    delete publicPreview.speakerNote;
+    delete publicPreview.speakerNotes;
+    const roomData = rooms.get(currentRoom);
+    if (roomData) {
+      roomData.lastSlidePreview = publicPreview;
+      if (publicPreview.slideKey) roomData.currentSlideKey = publicPreview.slideKey;
+      if (publicPreview.mode) roomData.mode = publicPreview.mode;
+      if (typeof publicPreview.total === 'number') roomData.totalSlides = publicPreview.total;
+      if (!roomData.slideSnapshots) roomData.slideSnapshots = {};
+      const sKey = String(publicPreview.slideKey || `${publicPreview.mode || 'default'}:${publicPreview.current || 0}`);
+      roomData.slideSnapshots[sKey] = {
+        slideKey: sKey,
+        mode: publicPreview.mode || 'default',
+        current: publicPreview.current || 0,
+        total: publicPreview.total || 1,
+        aspectRatio: publicPreview.aspectRatio || (16 / 9),
+        title: publicPreview.title || null,
+        isPptx: Boolean(publicPreview.isPptx),
+        isBlank: Boolean(publicPreview.isBlank),
+        html: typeof publicPreview.html === 'string' ? publicPreview.html.slice(0, 80000) : null,
+        imageDataUrl: typeof publicPreview.imageDataUrl === 'string' ? publicPreview.imageDataUrl : null,
+        updatedAt: new Date().toISOString()
+      };
+      scheduleRoomSnapshotSave(currentRoom, roomData);
+    }
+    emitRoomEventWithPrivateNotes(currentRoom, socket.id, 'slide_preview', publicPreview);
+  });
+
+  socket.on('request_slide_preview', () => {
+    if (!currentRoom) return;
+    const roomData = rooms.get(currentRoom);
+    if (roomData && roomData.lastSlidePreview) {
+      if (socket.id === roomData.controllerSocketId) {
+        const notesMap = roomData.speakerNotes || {};
+        const slideKey = roomData.lastSlidePreview.slideKey || roomData.currentSlideKey || 'default:0';
+        socket.emit('slide_preview', {
+          ...roomData.lastSlidePreview,
+          slideKey,
+          speakerNote: notesMap[slideKey] || '',
+          speakerNotes: notesMap
+        });
+      } else {
+        const publicPreview = { ...roomData.lastSlidePreview };
+        delete publicPreview.speakerNote;
+        delete publicPreview.speakerNotes;
+        socket.emit('slide_preview', publicPreview);
+      }
+    }
+    socket.to(currentRoom).emit('request_slide_preview');
+  });
+
+  // 9B-2. Simpan Catatan Pembicara (Speaker Notes) Privat per slideKey dari Controller HP
+  socket.on('save_speaker_note', (payload, callback) => {
+    try {
+      const targetRoom = String((payload && payload.roomCode) || currentRoom || '').toUpperCase().trim();
+      const providedToken = payload && payload.token ? String(payload.token).trim() : '';
+
+      if (!targetRoom || !rooms.has(targetRoom)) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Ruangan presentasi tidak ditemukan atau belum aktif.' });
+      }
+
+      const roomData = rooms.get(targetRoom);
+      const hasValidControllerToken = Boolean(roomData.secretToken && providedToken && providedToken === roomData.secretToken);
+      const isAllowedControllerSocket = !roomData.controllerSocketId || socket.id === roomData.controllerSocketId;
+
+      if (!hasValidControllerToken || !isAllowedControllerSocket) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Token controller tidak valid.' });
+      }
+
+      const rawSlideKey = payload && payload.slideKey ? String(payload.slideKey).trim() : (roomData.currentSlideKey || 'default:0');
+      const cleanSlideKey = (rawSlideKey || 'default:0').slice(0, 120);
+      const cleanNote = typeof (payload && payload.note) === 'string' ? payload.note.slice(0, 8000) : '';
+
+      if (!roomData.speakerNotes || typeof roomData.speakerNotes !== 'object') {
+        roomData.speakerNotes = {};
+      }
+      roomData.speakerNotes[cleanSlideKey] = cleanNote;
+
+      if (typeof callback === 'function') {
+        callback({
+          success: true,
+          slideKey: cleanSlideKey,
+          note: cleanNote,
+          savedAt: Date.now()
+        });
+      }
+    } catch (err) {
+      console.error('Error save_speaker_note:', err);
+      if (typeof callback === 'function') {
+        callback({ success: false, message: 'Gagal menyimpan catatan pembicara.' });
+      }
+    }
+  });
+
+  // 9C. Buka File Presentasi dari Penyimpanan Website Melalui Controller HP
+  socket.on('open_cloud_presentation', async (payload, callback) => {
+    try {
+      const targetRoom = String((payload && payload.roomCode) || currentRoom || '').toUpperCase().trim();
+      const fileId = payload && payload.fileId ? String(payload.fileId).trim() : '';
+      const providedToken = payload && payload.token ? String(payload.token).trim() : '';
+
+      if (!targetRoom || !rooms.has(targetRoom)) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Ruangan presentasi tidak ditemukan atau belum aktif.' });
+      }
+      if (!fileId) {
+        return typeof callback === 'function' && callback({ success: false, message: 'ID berkas presentasi tidak valid.' });
+      }
+
+      const roomData = rooms.get(targetRoom);
+
+      // Validasi token controller atau sesi JWT pemilik/admin
+      const hasValidControllerToken = Boolean(roomData.secretToken && providedToken && providedToken === roomData.secretToken);
+      const isActiveRoomController = Boolean(socket.id === roomData.controllerSocketId && currentRoom === targetRoom);
+      const hasValidUserSession = Boolean(
+        socket.user && (socket.user.role === 'admin' || socket.user.username.toLowerCase() === (roomData.ownerUsername || '').toLowerCase())
+      );
+
+      if (!hasValidControllerToken && !isActiveRoomController && !hasValidUserSession) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Token controller tidak valid.' });
+      }
+
+      const file = await auth.getFileById(fileId);
+      if (!file || !fs.existsSync(file.filePath)) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Berkas presentasi tidak ditemukan di penyimpanan.' });
+      }
+
+      const ext = path.extname(file.originalName || '').toLowerCase().replace('.', '');
+      const allowedFormats = new Set(['pdf', 'pptx', 'ppt', 'docx', 'doc', 'xlsx', 'xls']);
+      const format = (file.fileType && file.fileType !== 'other') ? file.fileType : ext;
+      if (!allowedFormats.has(format) && !allowedFormats.has(ext)) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Format berkas tidak didukung untuk presentasi.' });
+      }
+
+      // Validasi kepemilikan / hak akses berkas terhadap room
+      const isOwnerFile = file.username && roomData.ownerUsername &&
+        file.username.toLowerCase() === roomData.ownerUsername.toLowerCase();
+      const isClassMateri = Boolean(roomData.classCode && file.classCode === roomData.classCode && file.category === 'materi');
+      const isAdminRequester = Boolean(socket.user && socket.user.role === 'admin');
+
+      if (!isOwnerFile && !isClassMateri && !isAdminRequester) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Berkas tidak termasuk hak akses room ini.' });
+      }
+
+      if (!roomData.hostSocketId) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Host laptop sedang tidak terhubung.' });
+      }
+
+      io.to(roomData.hostSocketId).emit('load_presentation', {
+        fileId: file.fileId,
+        title: file.originalName,
+        originalName: file.originalName,
+        format,
+        fileType: format,
+        url: `/api/files/raw/${file.fileId}`
+      });
+
+      if (typeof callback === 'function') {
+        callback({ success: true, fileId: file.fileId, title: file.originalName });
+      }
+    } catch (err) {
+      if (typeof callback === 'function') {
+        callback({ success: false, message: 'Gagal memproses permintaan buka presentasi.' });
+      }
+    }
+  });
+
+  // 9D. Permintaan dari HP untuk Membuka Dialog Pilih File Lokal di Laptop Host
+  socket.on('open_laptop_file_picker', (payload, callback) => {
+    try {
+      const targetRoom = String((payload && payload.roomCode) || currentRoom || '').toUpperCase().trim();
+      const providedToken = payload && payload.token ? String(payload.token).trim() : '';
+
+      if (!targetRoom || !rooms.has(targetRoom)) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Ruangan presentasi tidak ditemukan atau belum aktif.' });
+      }
+
+      const roomData = rooms.get(targetRoom);
+      const hasValidControllerToken = Boolean(roomData.secretToken && providedToken && providedToken === roomData.secretToken);
+      const isActiveRoomController = Boolean(socket.id === roomData.controllerSocketId && currentRoom === targetRoom);
+      const hasValidUserSession = Boolean(
+        socket.user && (socket.user.role === 'admin' || socket.user.username.toLowerCase() === (roomData.ownerUsername || '').toLowerCase())
+      );
+
+      if (!hasValidControllerToken && !isActiveRoomController && !hasValidUserSession) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Token controller tidak valid.' });
+      }
+
+      if (!roomData.hostSocketId) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Host laptop sedang tidak terhubung.' });
+      }
+
+      io.to(roomData.hostSocketId).emit('request_laptop_file_picker', {
+        roomCode: targetRoom,
+        timestamp: Date.now()
+      });
+
+      if (typeof callback === 'function') {
+        callback({ success: true, message: 'Permintaan pilih file lokal dikirim ke layar Laptop Host.' });
+      }
+    } catch (err) {
+      if (typeof callback === 'function') {
+        callback({ success: false, message: 'Gagal mengirim permintaan ke laptop Host.' });
+      }
+    }
   });
 
   // 10. Admin Bergabung Memantau Room Siswa (Live Spectator Mode)
@@ -986,12 +2378,169 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ==========================================
+  // 14. CAMPUS RBAC SOCKET EVENTS (ADMIN / DOSEN / MAHASISWA)
+  // ==========================================
+
+  // Helper resolver untuk mendapatkan user yang terautentikasi di socket
+  function resolveSocketUser(payload) {
+    if (socket.user) return socket.user;
+    if (payload && payload.token) {
+      const s = auth.verifySession(payload.token);
+      if (s) return s;
+    }
+    return null;
+  }
+
+  // A. Masuk ke Room Kelas Kampus (Admin Observer / Dosen Pemilik / Mahasiswa Terdaftar)
+  socket.on('join_class_room', async (payload, callback) => {
+    try {
+      const user = resolveSocketUser(payload);
+      if (!user) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Autentikasi JWT wajib ada.' });
+      }
+
+      const roomId = payload && payload.roomId;
+      const room = await auth.getRoomById(roomId);
+      if (!room || (!room.isActive && user.role !== 'admin')) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Room kelas tidak ditemukan atau sudah ditutup.' });
+      }
+
+      if (user.role === 'dosen') {
+        const isOwner = String(room.dosenId) === String(user.id) ||
+          (room.dosenUsername || '').toLowerCase() === user.username.toLowerCase();
+        if (!isOwner) {
+          return typeof callback === 'function' && callback({ success: false, message: 'Ditolak: Anda tidak memiliki akses ke room milik Dosen lain.' });
+        }
+      } else if (user.role === 'mahasiswa') {
+        const attended = await auth.getAttendanceRecord(room.roomId, user.id);
+        if (!attended) {
+          return typeof callback === 'function' && callback({ success: false, message: 'Ditolak: Harap gabung menggunakan kode akses kelas terlebih dahulu.' });
+        }
+      }
+
+      socket.user = user;
+      socket.join(`class_room:${room.roomId}`);
+      if (typeof callback === 'function') {
+        callback({
+          success: true,
+          roleInRoom: user.role === 'admin' ? 'observer' : user.role,
+          room
+        });
+      }
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, message: 'Gagal bergabung ke room socket.' });
+    }
+  });
+
+  // B. Kontrol Slide Virtual Clicker Real-Time (HANYA DOSEN PEMILIK ROOM)
+  socket.on('dosen:slide_change', async (payload, callback) => {
+    try {
+      const user = resolveSocketUser(payload);
+      if (!user || user.role !== 'dosen') {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Hanya Dosen yang dapat mengendalikan slide.' });
+      }
+
+      const { roomId, action, targetSlide, totalSlides } = payload || {};
+      const room = await auth.getRoomById(roomId);
+      if (!room || !room.isActive) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Room tidak ditemukan atau sudah ditutup.' });
+      }
+
+      const isOwner = String(room.dosenId) === String(user.id) ||
+        (room.dosenUsername || '').toLowerCase() === user.username.toLowerCase();
+      if (!isOwner) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Anda tidak bisa mengontrol room Dosen lain.' });
+      }
+
+      const maxSlides = Number.isInteger(totalSlides) && totalSlides > 0 ? totalSlides : (room.totalSlides || 1);
+      let nextSlide = room.currentSlide || 1;
+      if (action === 'next') nextSlide = Math.min(maxSlides, nextSlide + 1);
+      else if (action === 'prev') nextSlide = Math.max(1, nextSlide - 1);
+      else if (action === 'jump' && Number.isInteger(Number(targetSlide))) {
+        nextSlide = Math.max(1, Math.min(maxSlides, Number(targetSlide)));
+      }
+
+      const updated = await auth.updateRoom(room.roomId, {
+        currentSlide: nextSlide,
+        totalSlides: maxSlides
+      });
+
+      io.to(`class_room:${room.roomId}`).emit('slide_synced', {
+        roomId: room.roomId,
+        currentSlide: updated.currentSlide,
+        totalSlides: updated.totalSlides,
+        activeFileId: updated.activeFileId
+      });
+
+      if (typeof callback === 'function') {
+        callback({ success: true, currentSlide: updated.currentSlide, totalSlides: updated.totalSlides });
+      }
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, message: 'Gagal memindahkan slide.' });
+    }
+  });
+
+  // C. Mahasiswa Mengirim Pertanyaan ke Moderasi Dosen
+  socket.on('mahasiswa:ask_question', async (payload, callback) => {
+    try {
+      const user = resolveSocketUser(payload);
+      if (!user || user.role !== 'mahasiswa') {
+        return typeof callback === 'function' && callback({ success: false, message: 'Hanya Mahasiswa yang dapat mengirim pertanyaan.' });
+      }
+      const { roomId, text } = payload || {};
+      if (!text || !text.trim()) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Pertanyaan tidak boleh kosong.' });
+      }
+      const attended = await auth.getAttendanceRecord(roomId, user.id);
+      if (!attended) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Anda belum terdaftar di room ini.' });
+      }
+
+      const q = await auth.createQuestion({
+        roomId,
+        mahasiswaId: user.id,
+        mahasiswaUsername: user.username,
+        fullName: user.fullName,
+        text: text.trim()
+      });
+
+      io.to(`class_room:${roomId}`).emit('question_added', q);
+      if (typeof callback === 'function') callback({ success: true, data: q });
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, message: 'Gagal mengirim pertanyaan.' });
+    }
+  });
+
+  // D. Dosen Memoderasi Pertanyaan Mahasiswa (Tandai Terjawab / Hapus)
+  socket.on('dosen:moderate_question', async (payload, callback) => {
+    try {
+      const user = resolveSocketUser(payload);
+      if (!user || user.role !== 'dosen') {
+        return typeof callback === 'function' && callback({ success: false, message: 'Hanya Dosen yang dapat memoderasi pertanyaan.' });
+      }
+      const { roomId, questionId, status } = payload || {};
+      const room = await auth.getRoomById(roomId);
+      if (!room || (String(room.dosenId) !== String(user.id) && room.dosenUsername.toLowerCase() !== user.username.toLowerCase())) {
+        return typeof callback === 'function' && callback({ success: false, message: 'Akses ditolak! Bukan room milik Anda.' });
+      }
+
+      const allowedStatus = ['approved', 'answered', 'dismissed'].includes(status) ? status : 'answered';
+      const updated = await auth.updateQuestionStatus(questionId, room.roomId, allowedStatus);
+      io.to(`class_room:${room.roomId}`).emit('question_updated', { questionId, status: allowedStatus });
+      if (typeof callback === 'function') callback({ success: true, data: updated });
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, message: 'Gagal memoderasi pertanyaan.' });
+    }
+  });
+
   // Handle Disconnect
-  socket.on('disconnect', () => {
+  socket.on('disconnect', async () => {
     if (currentRoom && rooms.has(currentRoom)) {
       const roomData = rooms.get(currentRoom);
       if (userRole === 'host') {
         console.log(`[HOST DISCONNECTED] Room ${currentRoom} closed`);
+        await saveRoomSnapshotImmediate(currentRoom, roomData).catch(() => {});
         socket.to(currentRoom).emit('host_disconnected');
         
         if (roomData.ownerUsername) {

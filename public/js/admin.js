@@ -45,6 +45,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnCloseEditPwd = document.getElementById('btn-close-edit-pwd');
   const btnCancelEditPwd = document.getElementById('btn-cancel-edit-pwd');
 
+  // Campus RBAC Admin Elements
+  const btnOpenCreateUser = document.getElementById('btn-open-create-user');
+  const modalCreateUser = document.getElementById('modal-create-user');
+  const formCreateUser = document.getElementById('form-create-user');
+  const btnCloseCreateUser = document.getElementById('btn-close-create-user');
+  const btnCancelCreateUser = document.getElementById('btn-cancel-create-user');
+  const modalEditUser = document.getElementById('modal-edit-user');
+  const formEditUser = document.getElementById('form-edit-user');
+  const btnCloseEditUser = document.getElementById('btn-close-edit-user');
+  const btnCancelEditUser = document.getElementById('btn-cancel-edit-user');
+  const campusRoomsTbody = document.getElementById('campus-rooms-tbody');
+  const btnRefreshCampusRooms = document.getElementById('btn-refresh-campus-rooms');
+  const campusFilesTbody = document.getElementById('campus-files-tbody');
+  const btnRefreshCampusFiles = document.getElementById('btn-refresh-campus-files');
+
   // Spectator DOM Elements
   const modalSpectator = document.getElementById('modal-spectator');
   const specRoomCode = document.getElementById('spec-room-code');
@@ -128,6 +143,8 @@ document.addEventListener('DOMContentLoaded', () => {
       await loadCodesAndFolders();
       await loadStudentsActivity();
       await loadAllUsers();
+      await loadCampusRooms();
+      await loadCampusFiles();
       await loadActivityLogs();
       initAdminSocket();
     } catch (err) {
@@ -450,33 +467,44 @@ document.addEventListener('DOMContentLoaded', () => {
         year: 'numeric'
       });
 
-      const roleBadge = u.role === 'admin'
-        ? `<span style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">👑 Admin</span>`
-        : `<span style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem;">🎓 Siswa</span>`;
+      let roleBadge = `<span style="background: rgba(56, 189, 248, 0.15); color: #0284c7; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">🧑‍🎓 Mahasiswa</span>`;
+      if (u.role === 'admin') {
+        roleBadge = `<span style="background: rgba(168, 85, 247, 0.2); color: #9333ea; border: 1px solid rgba(168, 85, 247, 0.4); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">👑 Admin</span>`;
+      } else if (u.role === 'dosen') {
+        roleBadge = `<span style="background: rgba(245, 158, 11, 0.18); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.4); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">🎓 Dosen</span>`;
+      }
 
       const fileBadge = `<span style="color: ${u.fileCount > 0 ? '#10b981' : '#94a3b8'}; font-weight: 700;">📁 ${u.fileCount} Berkas</span>`;
 
       let actionHtml = '';
-      if (u.role === 'admin') {
+      if (u.role === 'admin' && u.username.toLowerCase() === 'admin') {
         actionHtml = `<span style="color: #64748b; font-size: 0.8rem;">Akun Utama Admin</span>`;
       } else {
         actionHtml = `
-          <div style="display: flex; gap: 0.4rem; align-items: center;">
-            <button onclick="openEditPasswordModal('${escapeHtml(u.username)}')" style="background: rgba(0, 212, 255, 0.15); border: 1px solid rgba(0, 212, 255, 0.4); color: #00d4ff; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Ubah kata sandi siswa ini">
-              ✏️ Edit Password
+          <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
+            <button onclick="openEditUserModal('${escapeHtml(u.username)}')" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.32rem 0.6rem; border-radius: 6px; font-size: 0.74rem; font-weight: 700; cursor: pointer;" title="Edit profil dan role pengguna">
+              🛠️ Edit
             </button>
-            <button onclick="deleteUserAccount('${escapeHtml(u.username)}')" style="background: rgba(255, 51, 102, 0.15); border: 1px solid rgba(255, 51, 102, 0.4); color: #ff3366; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer;" title="Hapus akun siswa">
+            <button onclick="openEditPasswordModal('${escapeHtml(u.username)}')" style="background: rgba(0, 212, 255, 0.12); border: 1px solid rgba(0, 150, 200, 0.35); color: #0284c7; padding: 0.32rem 0.6rem; border-radius: 6px; font-size: 0.74rem; font-weight: 700; cursor: pointer;" title="Reset kata sandi (Bcrypt)">
+              🔑 Reset Sandi
+            </button>
+            <button onclick="deleteUserAccount('${escapeHtml(u.username)}')" style="background: rgba(255, 51, 102, 0.12); border: 1px solid rgba(255, 51, 102, 0.35); color: #e11d48; padding: 0.32rem 0.6rem; border-radius: 6px; font-size: 0.74rem; font-weight: 700; cursor: pointer;" title="Hapus akun pengguna">
               🗑️ Hapus
             </button>
           </div>
         `;
       }
 
+      const subIdentity = [u.nimOrNidn && u.nimOrNidn !== '-' ? u.nimOrNidn : '', u.className || u.classCode || 'Umum'].filter(Boolean).join(' • ');
+
       tr.innerHTML = `
         <td style="color: #94a3b8; font-size: 0.85rem;">${idx + 1}</td>
-        <td><strong>${escapeHtml(u.username)}</strong></td>
+        <td>
+          <strong>${escapeHtml(u.username)}</strong>
+          ${u.fullName && u.fullName !== u.username ? `<div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(u.fullName)}</div>` : ''}
+        </td>
         <td>${roleBadge}</td>
-        <td><span style="font-size: 0.85rem; color: #cbd5e1;">${escapeHtml(u.className || u.classCode || 'Umum')}</span></td>
+        <td><span style="font-size: 0.82rem; color: var(--text-olive-dark);">${escapeHtml(subIdentity)}</span></td>
         <td>${fileBadge}</td>
         <td style="font-size: 0.82rem; color: #94a3b8;">${regDate}</td>
         <td>${actionHtml}</td>
@@ -499,6 +527,224 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (btnCancelEditPwd) {
     btnCancelEditPwd.addEventListener('click', () => modalEditPassword.classList.add('hidden'));
+  }
+
+  // Create User Modal Handlers
+  if (btnOpenCreateUser && modalCreateUser) {
+    btnOpenCreateUser.addEventListener('click', () => {
+      if (formCreateUser) formCreateUser.reset();
+      modalCreateUser.classList.remove('hidden');
+    });
+  }
+  if (btnCloseCreateUser) btnCloseCreateUser.addEventListener('click', () => modalCreateUser.classList.add('hidden'));
+  if (btnCancelCreateUser) btnCancelCreateUser.addEventListener('click', () => modalCreateUser.classList.add('hidden'));
+
+  if (formCreateUser) {
+    formCreateUser.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        fullName: document.getElementById('create-user-fullname').value.trim(),
+        username: document.getElementById('create-user-username').value.trim(),
+        email: document.getElementById('create-user-email').value.trim(),
+        role: document.getElementById('create-user-role').value,
+        nimOrNidn: document.getElementById('create-user-nim').value.trim(),
+        password: document.getElementById('create-user-password').value
+      };
+
+      try {
+        const res = await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          modalCreateUser.classList.add('hidden');
+          showCustomToast(data.message || 'Akun berhasil dibuat!', 'success');
+          await loadAllUsers();
+          await loadStudentsActivity();
+          await loadActivityLogs();
+        } else {
+          await showAlertDialog({ title: 'Gagal Membuat Akun', message: data.message, type: 'danger' });
+        }
+      } catch (err) {
+        await showAlertDialog({ title: 'Kesalahan Sistem', message: 'Gagal menghubungi server.', type: 'danger' });
+      }
+    });
+  }
+
+  // Edit User Profile/Role Modal Handlers
+  window.openEditUserModal = function(username) {
+    const user = allUsersData.find(u => u.username.toLowerCase() === username.toLowerCase());
+    if (!user || !modalEditUser) return;
+    document.getElementById('edit-user-username').value = user.username;
+    document.getElementById('edit-user-fullname').value = user.fullName || user.username;
+    document.getElementById('edit-user-email').value = user.email && user.email !== '-' ? user.email : '';
+    document.getElementById('edit-user-role').value = user.role || 'mahasiswa';
+    document.getElementById('edit-user-nim').value = user.nimOrNidn && user.nimOrNidn !== '-' ? user.nimOrNidn : '';
+    modalEditUser.classList.remove('hidden');
+  };
+  if (btnCloseEditUser) btnCloseEditUser.addEventListener('click', () => modalEditUser.classList.add('hidden'));
+  if (btnCancelEditUser) btnCancelEditUser.addEventListener('click', () => modalEditUser.classList.add('hidden'));
+
+  if (formEditUser) {
+    formEditUser.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('edit-user-username').value;
+      const payload = {
+        fullName: document.getElementById('edit-user-fullname').value.trim(),
+        email: document.getElementById('edit-user-email').value.trim(),
+        role: document.getElementById('edit-user-role').value,
+        nimOrNidn: document.getElementById('edit-user-nim').value.trim()
+      };
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          modalEditUser.classList.add('hidden');
+          showCustomToast(data.message || 'Profil akun diperbarui!', 'success');
+          await loadAllUsers();
+          await loadActivityLogs();
+        } else {
+          await showAlertDialog({ title: 'Gagal Memperbarui', message: data.message, type: 'danger' });
+        }
+      } catch (err) {
+        await showAlertDialog({ title: 'Kesalahan Sistem', message: 'Gagal menghubungi server.', type: 'danger' });
+      }
+    });
+  }
+
+  // Campus Rooms Monitor & Force Close
+  async function loadCampusRooms() {
+    if (!campusRoomsTbody) return;
+    try {
+      const res = await fetch('/api/admin/rooms', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (!data.success) return;
+      const list = data.data || [];
+      campusRoomsTbody.innerHTML = '';
+      if (list.length === 0) {
+        campusRoomsTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:1.5rem;">Belum ada room kelas kampus yang dibuat oleh Dosen.</td></tr>`;
+        return;
+      }
+      list.forEach(rm => {
+        const tr = document.createElement('tr');
+        const statusHtml = rm.isActive
+          ? (rm.isLocked ? '<span class="status-badge" style="background:rgba(245,158,11,0.15); color:#b45309;">🔒 Terkunci</span>' : '<span class="status-badge online">🟢 Aktif</span>')
+          : `<span class="status-badge offline">⏹ Ditutup${rm.closedBy ? ' (' + escapeHtml(rm.closedBy) + ')' : ''}</span>`;
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(rm.courseName)}</strong><div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(rm.className)}</div></td>
+          <td>${escapeHtml(rm.dosenName || rm.dosenUsername)}</td>
+          <td><strong style="font-family:var(--font-mono); color:var(--olive-green); background:var(--surface-warm); padding:2px 8px; border-radius:6px; border:1px solid var(--sand-cream);">${escapeHtml(rm.accessCode)}</strong></td>
+          <td><strong>${rm.participantCount || 0}</strong> Mahasiswa</td>
+          <td>${rm.fileCount || 0} File • ${rm.quizCount || 0} Kuis</td>
+          <td>${statusHtml}</td>
+          <td>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <a href="campus.html?roomId=${encodeURIComponent(rm.roomId)}" style="background:var(--olive-green); color:#fff; padding:0.32rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700; text-decoration:none;">👁️ Observer</a>
+              ${rm.isActive ? `<button onclick="forceCloseCampusRoom('${escapeHtml(rm.roomId)}', '${escapeHtml(rm.courseName)}')" style="background:rgba(225,29,72,0.12); border:1px solid rgba(225,29,72,0.35); color:#e11d48; padding:0.32rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700; cursor:pointer;">⛔ Tutup Paksa</button>` : ''}
+            </div>
+          </td>
+        `;
+        campusRoomsTbody.appendChild(tr);
+      });
+    } catch (err) {
+      console.error('Error loading campus rooms:', err);
+    }
+  }
+
+  window.forceCloseCampusRoom = async function(roomId, courseName) {
+    const confirmed = await showConfirmDialog({
+      title: 'Tutup Paksa Room Kelas',
+      message: `Tutup paksa room <strong>"${escapeHtml(courseName)}"</strong> sekarang?`,
+      detail: 'Seluruh mahasiswa dan dosen di dalam room ini akan terputus dari sesi live.',
+      confirmText: 'Ya, Tutup Paksa',
+      cancelText: 'Batal',
+      type: 'danger'
+    });
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/admin/rooms/${encodeURIComponent(roomId)}/force-close`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        showCustomToast(data.message, 'success');
+        await loadCampusRooms();
+        await loadActivityLogs();
+      } else {
+        await showAlertDialog({ title: 'Gagal', message: data.message, type: 'danger' });
+      }
+    } catch (err) {
+      await showAlertDialog({ title: 'Kesalahan', message: 'Gagal menghubungi server.', type: 'danger' });
+    }
+  };
+
+  if (btnRefreshCampusRooms) {
+    btnRefreshCampusRooms.addEventListener('click', async () => {
+      btnRefreshCampusRooms.textContent = '⏳ Menyegarkan...';
+      await loadCampusRooms();
+      btnRefreshCampusRooms.textContent = '🔄 Segarkan Room Kelas';
+    });
+  }
+
+  // All Campus Files Manager
+  async function loadCampusFiles() {
+    if (!campusFilesTbody) return;
+    try {
+      const res = await fetch('/api/admin/files', {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      const data = await res.json();
+      if (!data.success) return;
+      const list = data.data || [];
+      campusFilesTbody.innerHTML = '';
+      if (list.length === 0) {
+        campusFilesTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:1.5rem;">Belum ada berkas materi atau tugas yang diunggah.</td></tr>`;
+        return;
+      }
+      list.forEach(f => {
+        const tr = document.createElement('tr');
+        const catBadge = f.category === 'materi'
+          ? '<span style="background:rgba(245,158,11,0.16); color:#b45309; padding:2px 8px; border-radius:4px; font-weight:700; font-size:0.75rem;">📊 Materi Dosen</span>'
+          : '<span style="background:rgba(16,185,129,0.15); color:#047857; padding:2px 8px; border-radius:4px; font-weight:700; font-size:0.75rem;">📝 Tugas Mahasiswa</span>';
+        const kb = ((f.fileSize || 0) / 1024).toFixed(1) + ' KB';
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(f.originalName)}</strong></td>
+          <td>${catBadge}</td>
+          <td>${escapeHtml(f.username)}</td>
+          <td>${escapeHtml(f.courseName !== '-' ? `${f.courseName} (${f.accessCode})` : (f.className || 'Umum'))}</td>
+          <td style="font-size:0.82rem; color:#64748b;">${kb}</td>
+          <td>
+            <a href="/api/admin/files/${encodeURIComponent(f.fileId)}/download?token=${encodeURIComponent(authToken)}" target="_blank" style="background:var(--surface-warm); border:1px solid var(--sand-cream); color:var(--olive-green); padding:0.32rem 0.7rem; border-radius:6px; font-size:0.75rem; font-weight:700; text-decoration:none;">⬇️ Unduh</a>
+          </td>
+        `;
+        campusFilesTbody.appendChild(tr);
+      });
+    } catch (err) {
+      console.error('Error loading campus files:', err);
+    }
+  }
+
+  if (btnRefreshCampusFiles) {
+    btnRefreshCampusFiles.addEventListener('click', async () => {
+      btnRefreshCampusFiles.textContent = '⏳ Menyegarkan...';
+      await loadCampusFiles();
+      btnRefreshCampusFiles.textContent = '🔄 Segarkan Berkas';
+    });
   }
 
   // Submit Edit Password

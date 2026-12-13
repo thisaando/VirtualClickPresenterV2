@@ -40,19 +40,26 @@
       <button id="btn-request-permission" style="margin-left:8px; padding:3px 10px; border-radius:6px; border:none; background:var(--olive-green); color:var(--bg-ivory); font-size:11px; font-weight:700;">Izinkan</button>
     </div>
 
-    <!-- Presentation Timer Assistant Section -->
+    <!-- Presentation Segment Timer Section -->
     <section id="timer-section">
       <div class="timer-row">
-        <div>
-          <span style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em;">Durasi UAS</span>
+        <div class="timer-meta">
+          <div class="timer-label-row">
+            <span class="timer-title">Timer Segmen</span>
+            <span class="timer-badge" id="timer-status-badge">Target 10m</span>
+          </div>
           <div class="timer-digits" id="timer-display">10:00</div>
         </div>
         <div class="timer-controls">
+          <label class="timer-target-wrap" title="Target durasi segmen (menit)">
+            <input type="number" id="timer-target-minutes" class="timer-minutes-input" min="1" max="180" step="1" value="10" aria-label="Target menit presentasi">
+            <span class="timer-unit">mnt</span>
+          </label>
           <button class="btn-mini" data-time="300">5m</button>
           <button class="btn-mini" data-time="600">10m</button>
           <button class="btn-mini" data-time="900">15m</button>
           <button class="btn-mini" id="btn-timer-toggle" style="background:var(--olive-green); border-color:var(--olive-green); color:var(--bg-ivory); font-weight:700;">▶ Mulai</button>
-          <button class="btn-mini" id="btn-timer-reset">↺</button>
+          <button class="btn-mini" id="btn-timer-reset" title="Reset Timer">↺</button>
         </div>
       </div>
       <div class="progress-track">
@@ -67,8 +74,8 @@
         <span>Air Pointer (Gyro)</span>
       </button>
       <button class="tab-btn" id="tab-trackpad" data-mode="trackpad">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><circle cx="12" cy="11" r="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        <span>Virtual Trackpad</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span>Layar Slide &amp; Coret</span>
       </button>
     </nav>
 
@@ -93,6 +100,12 @@
         </div>
 
         <div id="air-aim-button">
+          <div id="gyro-mini-preview" class="hidden">
+            <img id="gyro-mini-img" alt="" class="hidden">
+            <div id="gyro-mini-html" class="hidden"></div>
+            <div id="gyro-mini-dot"></div>
+            <span id="gyro-mini-label">Slide 1 / 1</span>
+          </div>
           <div class="aim-reticle-wrap">
             <svg class="aim-reticle-svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
               <circle cx="32" cy="32" r="28" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.6"/>
@@ -122,19 +135,62 @@
         </div>
       </section>
 
-      <!-- Mode B: Virtual Trackpad Panel -->
+      <!-- Mode B: Live Slide Mirror & Direct Touch / Annotation Pad -->
       <section class="panel-mode" id="panel-trackpad">
-        <div id="trackpad-area">
-          <div class="trackpad-indicator" id="trackpad-indicator"></div>
-          <div class="trackpad-hint">
-            <strong>Area Sentuh Layar</strong><br>
-            Geser jempol untuk mengarahkan laser.<br>
-            Ketuk 1x untuk efek sorotan (Ping).
+        <div id="mirror-toolbar">
+          <span class="mirror-slide-badge" id="phone-slide-badge">Slide 1 / 1</span>
+          <div class="mirror-toolbar-actions">
+            <div class="zoom-controls" aria-label="Kontrol Zoom Slide">
+              <button class="btn-mirror-pill" id="btn-zoom-out" title="Perkecil (Zoom Out)">−</button>
+              <button class="btn-mirror-pill" id="btn-zoom-reset" title="Reset Zoom 1x">1x</button>
+              <button class="btn-mirror-pill" id="btn-zoom-in" title="Perbesar (Zoom In)">＋</button>
+            </div>
+            <button class="btn-mirror-pill" id="btn-toggle-pan-mode" title="Geser / Zoom Slide tanpa mencoret">✋ Geser/Zoom</button>
+            <button class="btn-mirror-pill active" id="btn-toggle-touch-mode" title="Sentuh langsung tepat pada bagian slide atau geser relatif">🎯 Sentuh Langsung</button>
+            <button class="btn-mirror-pill" id="btn-expand-slide-mirror" title="Perbesar layar slide agar mudah mencoret">⛶ Perbesar</button>
+            <button class="btn-mirror-pill" id="btn-refresh-mirror" title="Muat ulang pratinjau slide dari laptop">🔄</button>
           </div>
+        </div>
+        <div id="trackpad-area">
+          <div id="slide-mirror-stage" class="no-preview">
+            <div id="slide-zoom-viewport">
+              <div id="phone-slide-bg">
+                <img id="phone-slide-img" alt="Pratinjau Slide Presentasi" class="hidden">
+                <div id="phone-slide-html-host" class="hidden">
+                  <div id="phone-slide-html-inner" class="mirror-slide-inner"></div>
+                </div>
+                <div id="phone-slide-blank-overlay" class="hidden">Layar Sedang Digelapkan</div>
+              </div>
+              <canvas id="phone-anno-canvas"></canvas>
+              <div id="phone-laser-dot"></div>
+            </div>
+            <div class="trackpad-hint" id="trackpad-hint">
+              <strong>Menunggu Pratinjau Slide...</strong><br>
+              Slide / PDF / PPT dari laptop akan tampil di sini agar laser dan coretan lebih presisi.
+            </div>
+          </div>
+          <div class="trackpad-indicator" id="trackpad-indicator"></div>
         </div>
       </section>
 
     </main>
+
+    <!-- Private Speaker Notes Panel (Hanya tampil di Controller HP) -->
+    <section id="speaker-notes-panel" aria-label="Catatan Pembicara Privat">
+      <div class="speaker-notes-header">
+        <div class="speaker-notes-title-group">
+          <span class="speaker-notes-title">📝 Catatan Slide</span>
+          <span class="notes-slide-pill" id="notes-slide-label">Slide 1</span>
+        </div>
+        <div class="speaker-notes-actions">
+          <span class="notes-save-status" id="notes-save-status">Privat HP</span>
+          <button type="button" class="btn-notes-toggle" id="btn-toggle-notes" aria-expanded="true" title="Sembunyikan/Tampilkan Catatan">▾</button>
+        </div>
+      </div>
+      <div class="speaker-notes-body" id="speaker-notes-body">
+        <textarea id="speaker-notes-input" rows="2" maxlength="8000" placeholder="Tulis poin pembicaraan privat untuk slide ini (tidak tampil di proyektor)..."></textarea>
+      </div>
+    </section>
 
     <!-- Annotation & Digital Ink Toolbar (Pena & Stabilo) -->
     <section id="annotation-bar">
@@ -178,6 +234,15 @@
       <button class="btn-action-pill" id="btn-action-color">
         <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--olive-green); box-shadow:0 0 6px rgba(74,82,64,0.4);" id="color-preview-dot"></span> Warna
       </button>
+      <button class="btn-action-pill" id="btn-action-cloud-files" title="Buka presentasi dari penyimpanan website">
+        <span>📁</span><span>File</span>
+      </button>
+      <button class="btn-action-pill" id="btn-action-subtitle" aria-pressed="false" title="Aktifkan/Matikan Live Subtitle di Layar Proyektor Host">
+        <span>🎙️</span><span>Subtitle</span>
+      </button>
+      <button class="btn-action-pill" id="btn-action-subtitle-lang" title="Pilih Bahasa Subtitle (id-ID / en-US)">
+        <span>🌐</span><span id="subtitle-lang-badge">ID</span>
+      </button>
     </section>
 
     <!-- Primary Slide Navigation Bar -->
@@ -195,6 +260,50 @@
     <!-- App Creator Credit -->
     <div style="text-align:center; font-size:0.68rem; color:var(--text-subtle); padding:0.25rem 0; flex-shrink:0;">
       © 21/10/2026 - Siddiq Wijaya
+    </div>
+
+    <!-- Cloud Presentations Drawer (2 Opsi Sumber File: Website atau Laptop) -->
+    <div id="cloud-files-drawer" class="hidden" style="position:absolute; inset:0; background:rgba(44,49,37,0.45); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); z-index:95; display:flex; align-items:flex-end; justify-content:center;">
+      <div style="width:100%; max-height:78dvh; background:var(--surface); border-top:1px solid var(--sand-cream); border-radius:1.25rem 1.25rem 0 0; box-shadow:0 -10px 30px rgba(44,49,37,0.18); display:flex; flex-direction:column; overflow:hidden;">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:0.85rem 1rem; background:var(--surface-warm); border-bottom:1px solid var(--sand-cream);">
+          <div style="display:flex; align-items:center; gap:0.45rem;">
+            <button type="button" id="btn-back-file-options" class="btn-mini hidden" title="Kembali ke 2 pilihan sumber file">⬅</button>
+            <span>📁</span>
+            <strong id="cloud-drawer-title" style="font-size:0.92rem; color:var(--olive-green);">Pilih Sumber File Presentasi</strong>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.4rem;">
+            <button type="button" id="btn-refresh-cloud-files" class="btn-mini hidden" title="Segarkan daftar berkas">🔄</button>
+            <button type="button" id="btn-close-cloud-files" class="btn-mini" style="font-size:0.9rem; padding:0.2rem 0.55rem;" title="Tutup">✕</button>
+          </div>
+        </div>
+        <div id="cloud-drawer-status" class="hidden" style="padding:0.65rem 1rem; font-size:0.78rem; font-weight:700; background:#fefce8; color:#854d0e; border-bottom:1px solid var(--sand-cream); text-align:center;"></div>
+
+        <!-- Langkah 1: 2 Pilihan Sumber File -->
+        <div id="file-source-options" style="padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
+          <button type="button" id="btn-opt-cloud-files" style="width:100%; text-align:left; padding:0.95rem 1rem; background:var(--bg-ivory); border:1.5px solid var(--sand-cream); border-radius:0.9rem; cursor:pointer; display:flex; align-items:center; gap:0.85rem;">
+            <span style="font-size:1.65rem;">☁️</span>
+            <div style="flex:1;">
+              <div style="font-size:0.9rem; font-weight:800; color:var(--olive-green);">Buka File di Website</div>
+              <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">Pilih PDF, PPTX, Word, atau Excel yang sudah diunggah ke penyimpanan website.</div>
+            </div>
+            <span style="font-size:1rem; color:var(--olive-green); font-weight:800;">➔</span>
+          </button>
+
+          <button type="button" id="btn-opt-laptop-files" style="width:100%; text-align:left; padding:0.95rem 1rem; background:var(--bg-ivory); border:1.5px solid var(--sand-cream); border-radius:0.9rem; cursor:pointer; display:flex; align-items:center; gap:0.85rem;">
+            <span style="font-size:1.65rem;">💻</span>
+            <div style="flex:1;">
+              <div style="font-size:0.9rem; font-weight:800; color:var(--olive-green);">Buka File di Laptop</div>
+              <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">Munculkan jendela pilih file lokal langsung di layar Laptop Host.</div>
+            </div>
+            <span style="font-size:1rem; color:var(--olive-green); font-weight:800;">➔</span>
+          </button>
+        </div>
+
+        <!-- Langkah 2A: Daftar File Website -->
+        <div id="cloud-files-list" class="hidden" style="padding:0.85rem 1rem 1.25rem; overflow-y:auto; display:flex; flex-direction:column; gap:0.55rem;">
+          <!-- Rendered dynamically by controller.js -->
+        </div>
+      </div>
     </div>
 
     <!-- Join Room Modal (Muncul jika tidak ada ?room= di URL) -->

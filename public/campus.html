@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VirtualClicker - Portal Kelas Kampus (RBAC)</title>
+  <link rel="stylesheet" href="css/campus.css">
+  <link rel="stylesheet" href="css/dialog.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    #campus-slide-stage {
+      position: relative;
+    }
+    #campus-anno-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .slide-export-toolbar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin-top: 0.65rem;
+    }
+    #campus-print-export-sheet {
+      display: none;
+    }
+    @media print {
+      @page {
+        size: landscape;
+        margin: 0.4cm;
+      }
+      body > *:not(#campus-print-export-sheet) {
+        display: none !important;
+      }
+      #campus-print-export-sheet {
+        display: block !important;
+        width: 100%;
+        background: #ffffff;
+      }
+      .campus-print-slide-page {
+        width: 100%;
+        page-break-after: always;
+        break-after: page;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .campus-print-slide-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .campus-print-slide-page img {
+        width: 100%;
+        max-height: 96vh;
+        object-fit: contain;
+        display: block;
+        border-radius: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="campus-navbar">
+    <div class="brand-wrap">
+      <div class="brand-icon">🏫</div>
+      <div>
+        <div class="brand-title">VirtualClicker Campus RBAC</div>
+        <div class="brand-sub" id="campus-subtitle">Portal Kelas Real-Time (Admin • Dosen • Mahasiswa)</div>
+      </div>
+    </div>
+
+    <div class="nav-right">
+      <span class="role-pill" id="user-role-pill">Memeriksa sesi...</span>
+      <a href="admin.html" class="btn-link hidden" id="nav-admin-btn">👑 Panel Admin</a>
+      <a href="index.html?role=host" class="btn-link" id="nav-host-link">🖥️ Layar Presentasi</a>
+      <button class="btn-danger" id="btn-campus-logout">Keluar</button>
+    </div>
+  </header>
+
+  <main class="campus-container">
+    <!-- SECTION A: DOSEN DASHBOARD -->
+    <section id="dosen-lobby" class="hidden">
+      <div class="card">
+        <div class="card-title">➕ Buat Room Kelas Baru (Generate Kode Akses & QR Otomatis)</div>
+        <form id="form-create-room" class="form-row">
+          <div class="field">
+            <label for="room-course-name">Nama Mata Kuliah</label>
+            <input type="text" id="room-course-name" class="input" placeholder="cth: Keamanan Jaringan & Sistem" required>
+          </div>
+          <div class="field">
+            <label for="room-class-name">Kelas</label>
+            <input type="text" id="room-class-name" class="input" placeholder="cth: TI-3A" required>
+          </div>
+          <button type="submit" class="btn-primary">🚀 Buat Room & Kode</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📚 Daftar Room Kelas Milik Saya</span>
+          <button class="btn-secondary" id="btn-refresh-dosen-rooms">🔄 Segarkan</button>
+        </div>
+        <div id="dosen-rooms-grid" class="room-list"></div>
+      </div>
+    </section>
+
+    <!-- SECTION B: MAHASISWA LOBBY -->
+    <section id="mahasiswa-lobby" class="hidden">
+      <div class="card">
+        <div class="card-title">🔑 Gabung Room Kelas dengan Kode Akses Dosen</div>
+        <form id="form-join-room" class="form-row">
+          <div class="field">
+            <label for="join-access-code">Kode Akses (6 Karakter)</label>
+            <input type="text" id="join-access-code" class="input" placeholder="cth: AB12CD" maxlength="8" style="text-transform:uppercase; font-family:var(--font-mono); font-weight:700;" required>
+          </div>
+          <button type="submit" class="btn-primary">🎓 Gabung Kelas & Catat Kehadiran</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🕘 Riwayat Kelas yang Pernah Diikuti</span>
+          <button class="btn-secondary" id="btn-refresh-mhs-rooms">🔄 Segarkan</button>
+        </div>
+        <div id="mhs-rooms-grid" class="room-list"></div>
+      </div>
+    </section>
+
+    <!-- SECTION C: ACTIVE LIVE CLASSROOM WORKSPACE (DOSEN / MAHASISWA / ADMIN OBSERVER) -->
+    <section id="active-room-view" class="hidden">
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div>
+          <div style="font-size:1.1rem; font-weight:800;" id="active-room-title">Mata Kuliah</div>
+          <div style="font-size:0.82rem; color:var(--text-muted);" id="active-room-meta">Dosen • Kelas • Kode</div>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;" id="active-room-actions">
+          <button class="btn-secondary" id="btn-back-lobby">⬅ Kembali ke Daftar</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Left: Live Slide Sync & Virtual Clicker Controls -->
+        <div>
+          <div class="card">
+            <div class="card-title">
+              <span>📽️ Layar Slide Real-Time</span>
+              <span class="code-chip" id="live-slide-counter">Slide 1 / 1</span>
+            </div>
+
+            <div class="slide-stage" id="campus-slide-stage">
+              <canvas id="campus-pdf-canvas" class="hidden"></canvas>
+              <canvas id="campus-anno-canvas" class="hidden"></canvas>
+              <div id="campus-slide-placeholder" style="text-align:center;">
+                <div style="font-size:2rem; margin-bottom:0.5rem;">📊</div>
+                <div id="campus-slide-label" style="font-weight:700;">Menunggu materi presentasi dari Dosen...</div>
+                <div id="campus-slide-sub" style="font-size:0.82rem; opacity:0.75; margin-top:0.35rem;">Slide akan berpindah otomatis sesuai kendali Virtual Clicker Dosen.</div>
+              </div>
+            </div>
+
+            <div class="slide-export-toolbar">
+              <button type="button" class="btn-secondary" id="btn-campus-export-png" title="Export Slide Aktif + Anotasi (PNG)">🖼️ Export PNG</button>
+              <button type="button" class="btn-secondary" id="btn-campus-export-pdf" title="Export Multi-Slide + Anotasi (PDF Cetak)">📄 Export PDF</button>
+            </div>
+
+            <!-- Controls only visible to DOSEN owner -->
+            <div class="clicker-controls hidden" id="dosen-clicker-controls">
+              <button class="btn-secondary" id="btn-slide-prev">⬅ Prev Slide</button>
+              <input type="number" id="input-slide-jump" class="input" min="1" value="1" style="width:80px; text-align:center;">
+              <button class="btn-secondary" id="btn-slide-jump">Lompat</button>
+              <button class="btn-primary" id="btn-slide-next">Next Slide ➔</button>
+            </div>
+          </div>
+
+          <!-- QR & Room Access Info (Dosen) -->
+          <div class="card hidden" id="dosen-qr-panel">
+            <div class="card-title">📱 Kode Akses & QR Kelas</div>
+            <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
+              <img id="dosen-room-qr" src="" alt="QR Kelas" style="width:130px; height:130px; border-radius:10px; border:1px solid var(--sand-cream); background:#fff; padding:4px;">
+              <div>
+                <div style="font-size:0.8rem; color:var(--text-muted);">Bagikan Kode Akses ke Mahasiswa:</div>
+                <div class="code-chip" id="dosen-room-code-big" style="font-size:1.4rem; display:inline-block; margin:0.4rem 0;">------</div>
+                <div style="font-size:0.78rem; color:var(--text-muted); word-break:break-all;" id="dosen-room-url"></div>
+                <div style="display:flex; gap:0.5rem; margin-top:0.65rem; flex-wrap:wrap;">
+                  <button class="btn-secondary" id="btn-toggle-lock-room">🔒 Kunci Room</button>
+                  <button class="btn-danger" id="btn-close-room">⏹ Tutup Room</button>
+                  <button class="btn-primary" id="btn-export-recap">📥 Export Rekap CSV</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Materi & Tugas Files -->
+          <div class="card">
+            <div class="card-title">📁 Materi Kuliah & Pengumpulan Tugas</div>
+
+            <!-- Dosen Upload Materi -->
+            <form id="form-upload-materi" class="form-row hidden" style="margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid var(--sand-cream);">
+              <div class="field">
+                <label>Unggah Materi Slide (PDF / PPTX / DOCX / XLSX)</label>
+                <input type="file" id="input-materi-file" class="input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" required>
+              </div>
+              <label style="display:flex; align-items:center; gap:0.4rem; font-size:0.8rem; font-weight:600;">
+                <input type="checkbox" id="chk-allow-download" checked> Izinkan Mahasiswa Unduh
+              </label>
+              <button type="submit" class="btn-primary">⬆️ Unggah Materi</button>
+            </form>
+
+            <!-- Mahasiswa Upload Tugas -->
+            <form id="form-upload-tugas" class="form-row hidden" style="margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid var(--sand-cream);">
+              <div class="field">
+                <label>Kumpulkan File Tugas Anda ke Room Ini</label>
+                <input type="file" id="input-tugas-file" class="input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" required>
+              </div>
+              <button type="submit" class="btn-primary">📤 Kirim Tugas</button>
+            </form>
+
+            <div id="room-files-list" class="list-stack"></div>
+          </div>
+        </div>
+
+        <!-- Right: Live Quiz, Q&A Moderation, Attendance -->
+        <div>
+          <!-- Live Quiz / Polling -->
+          <div class="card">
+            <div class="card-title">⚡ Kuis / Polling Live</div>
+            <form id="form-create-quiz" class="hidden" style="margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid var(--sand-cream);">
+              <div class="field" style="margin-bottom:0.6rem;">
+                <label>Pertanyaan Kuis / Polling</label>
+                <input type="text" id="quiz-question" class="input" placeholder="cth: Protokol mana yang berjalan di Layer 4?" required>
+              </div>
+              <div class="field" style="margin-bottom:0.6rem;">
+                <label>Pilihan Jawaban (pisahkan dengan koma, min. 2)</label>
+                <input type="text" id="quiz-options" class="input" placeholder="TCP, HTTP, ARP, ICMP" required>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label>Indeks Jawaban Benar (0 = pertama, kosongkan jika polling)</label>
+                  <input type="number" id="quiz-correct-idx" class="input" min="0" placeholder="cth: 0">
+                </div>
+                <button type="submit" class="btn-primary">🚀 Luncurkan Kuis</button>
+              </div>
+            </form>
+
+            <div id="room-quizzes-list" class="list-stack"></div>
+          </div>
+
+          <!-- Q&A Pertanyaan Kelas -->
+          <div class="card">
+            <div class="card-title">💬 Tanya Jawab Kelas (Q&A)</div>
+            <form id="form-ask-question" class="form-row hidden" style="margin-bottom:0.9rem;">
+              <div class="field">
+                <input type="text" id="input-question-text" class="input" placeholder="Tulis pertanyaan untuk Dosen..." required>
+              </div>
+              <button type="submit" class="btn-primary">Kirim</button>
+            </form>
+            <div id="room-questions-list" class="list-stack"></div>
+          </div>
+
+          <!-- Attendance Table (Visible to Dosen & Admin) -->
+          <div class="card hidden" id="attendance-panel">
+            <div class="card-title">📋 Daftar Kehadiran Mahasiswa</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Mahasiswa</th>
+                  <th>NIM</th>
+                  <th>Waktu Hadir</th>
+                </tr>
+              </thead>
+              <tbody id="room-attendance-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="campus-print-export-sheet"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/campus.js"></script>
+</body>
+</html>

@@ -34,6 +34,11 @@
         <span id="socket-live-status">Live Monitor Aktif</span>
       </div>
 
+      <a href="campus.html" class="btn-nav-action" title="Buka Portal Ruang Kelas Kampus">
+        <span>🏫</span>
+        <span>Portal Kampus</span>
+      </a>
+
       <a href="index.html" class="btn-nav-action" title="Buka Layar Presentasi Host">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
         <span>Buka Presentasi</span>
@@ -167,9 +172,12 @@
       <div class="section-header">
         <div class="section-title">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Manajemen Akun Siswa & Penyimpanan Tugas (Auto-Hapus 3 Hari)</span>
+          <span>Manajemen Akun (Admin, Dosen & Mahasiswa)</span>
         </div>
-        <div style="display:flex; align-items:center; gap:0.75rem;">
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <button class="btn-create" id="btn-open-create-user" style="padding:0.45rem 0.95rem; font-size:0.8rem;">
+            ➕ Tambah Akun (Dosen / Mahasiswa)
+          </button>
           <button class="btn-refresh-logs" id="btn-cleanup-files" style="background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger-border); border-radius:8px; padding:0.45rem 0.95rem; font-size:0.8rem; font-weight:700; cursor:pointer;" title="Hapus manual berkas tugas yang usianya sudah lebih dari 3 hari">
             🧹 Bersihkan File Kadaluarsa (> 3 Hari)
           </button>
@@ -184,15 +192,78 @@
           <thead>
             <tr>
               <th>No</th>
-              <th>Username</th>
+              <th>Username & Nama</th>
               <th>Peran (Role)</th>
-              <th>Kelas / Kelompok</th>
+              <th>NIM / NIDN & Kelas</th>
               <th>Tugas Tersimpan</th>
               <th>Tanggal Registrasi</th>
               <th>Aksi Administrator</th>
             </tr>
           </thead>
           <tbody id="users-table-tbody">
+            <!-- Rendered dynamically by admin.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3B: Monitoring Room Kelas Kampus (Dosen & Mahasiswa) -->
+    <section style="margin-top: 2.5rem;">
+      <div class="section-header">
+        <div class="section-title">
+          <span>🏫</span>
+          <span>Monitoring Room Kelas Kampus (Dosen & Mahasiswa)</span>
+        </div>
+        <button class="btn-refresh-logs" id="btn-refresh-campus-rooms" style="background:var(--surface-warm); color:var(--olive-green); border:1px solid var(--sand-cream); border-radius:8px; padding:0.45rem 0.95rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
+          🔄 Segarkan Room Kelas
+        </button>
+      </div>
+
+      <div class="activity-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Mata Kuliah & Kelas</th>
+              <th>Dosen Pengampu</th>
+              <th>Kode Akses</th>
+              <th>Peserta</th>
+              <th>Materi / Kuis</th>
+              <th>Status Room</th>
+              <th>Aksi Superuser</th>
+            </tr>
+          </thead>
+          <tbody id="campus-rooms-tbody">
+            <!-- Rendered dynamically by admin.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3C: Manajemen Semua File Kampus (Materi Dosen & Tugas Mahasiswa) -->
+    <section style="margin-top: 2.5rem;">
+      <div class="section-header">
+        <div class="section-title">
+          <span>🗂️</span>
+          <span>Manajemen Semua File Kampus (Materi Dosen & Tugas Mahasiswa)</span>
+        </div>
+        <button class="btn-refresh-logs" id="btn-refresh-campus-files" style="background:var(--surface-warm); color:var(--olive-green); border:1px solid var(--sand-cream); border-radius:8px; padding:0.45rem 0.95rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
+          🔄 Segarkan Berkas
+        </button>
+      </div>
+
+      <div class="activity-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama Berkas</th>
+              <th>Kategori</th>
+              <th>Pengunggah</th>
+              <th>Kelas / Room</th>
+              <th>Ukuran</th>
+              <th>Aksi Unduh</th>
+            </tr>
+          </thead>
+          <tbody id="campus-files-tbody">
             <!-- Rendered dynamically by admin.js -->
           </tbody>
         </table>
@@ -288,13 +359,13 @@
   <div class="modal-overlay hidden" id="modal-edit-password">
     <div class="modal-content" style="max-width: 450px;">
       <div class="modal-header">
-        <div class="modal-title">✏️ Edit / Reset Kata Sandi Pengguna</div>
+        <div class="modal-title">✏️ Reset Kata Sandi Pengguna (Bcrypt)</div>
         <button class="btn-close-modal" id="btn-close-edit-pwd">&times;</button>
       </div>
       <div class="modal-body">
         <form id="form-edit-password">
           <div class="form-group" style="margin-bottom: 1rem;">
-            <label>Username Siswa</label>
+            <label>Username</label>
             <input type="text" id="edit-pwd-username" class="form-input" readonly style="opacity: 0.85; background: var(--surface-warm); font-weight: 700;">
           </div>
           <div class="form-group" style="margin-bottom: 1.5rem;">
@@ -304,6 +375,98 @@
           <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
             <button type="button" class="btn-refresh-logs" id="btn-cancel-edit-pwd" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;">Batal</button>
             <button type="submit" class="btn-create" style="padding: 0.5rem 1.25rem;">Simpan Password Baru</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Akun Baru (Admin / Dosen / Mahasiswa) -->
+  <div class="modal-overlay hidden" id="modal-create-user">
+    <div class="modal-content" style="max-width: 500px;">
+      <div class="modal-header">
+        <div class="modal-title">➕ Buat Akun Baru (RBAC Kampus)</div>
+        <button class="btn-close-modal" id="btn-close-create-user">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-create-user">
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label for="create-user-fullname">Nama Lengkap</label>
+            <input type="text" id="create-user-fullname" class="form-input" placeholder="cth: Dr. Budi Raharjo, M.Kom" required>
+          </div>
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label for="create-user-username">Username</label>
+            <input type="text" id="create-user-username" class="form-input" placeholder="cth: dosen_budi" required minlength="3">
+          </div>
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label for="create-user-email">Email</label>
+            <input type="email" id="create-user-email" class="form-input" placeholder="cth: budi@kampus.ac.id">
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.85rem;">
+            <div class="form-group">
+              <label for="create-user-role">Peran (Role)</label>
+              <select id="create-user-role" class="form-input" required>
+                <option value="dosen">🎓 Dosen (Pengelola Kelas)</option>
+                <option value="mahasiswa">🧑‍🎓 Mahasiswa (Peserta)</option>
+                <option value="admin">👑 Admin (Superuser)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="create-user-nim">NIM / NIDN</label>
+              <input type="text" id="create-user-nim" class="form-input" placeholder="Opsional">
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom: 1.25rem;">
+            <label for="create-user-password">Kata Sandi Awal (Minimal 6 Karakter)</label>
+            <input type="password" id="create-user-password" class="form-input" placeholder="Password terenkripsi Bcrypt" required minlength="6">
+          </div>
+          <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+            <button type="button" class="btn-refresh-logs" id="btn-cancel-create-user" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;">Batal</button>
+            <button type="submit" class="btn-create" style="padding: 0.5rem 1.25rem;">Buat Akun</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Profil & Role Pengguna -->
+  <div class="modal-overlay hidden" id="modal-edit-user">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="modal-header">
+        <div class="modal-title">🛠️ Edit Akun & Role Pengguna</div>
+        <button class="btn-close-modal" id="btn-close-edit-user">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-edit-user">
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label>Username</label>
+            <input type="text" id="edit-user-username" class="form-input" readonly style="background: var(--surface-warm); font-weight: 700;">
+          </div>
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label for="edit-user-fullname">Nama Lengkap</label>
+            <input type="text" id="edit-user-fullname" class="form-input" required>
+          </div>
+          <div class="form-group" style="margin-bottom: 0.85rem;">
+            <label for="edit-user-email">Email</label>
+            <input type="email" id="edit-user-email" class="form-input">
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem;">
+            <div class="form-group">
+              <label for="edit-user-role">Peran (Role)</label>
+              <select id="edit-user-role" class="form-input">
+                <option value="dosen">🎓 Dosen</option>
+                <option value="mahasiswa">🧑‍🎓 Mahasiswa</option>
+                <option value="admin">👑 Admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="edit-user-nim">NIM / NIDN</label>
+              <input type="text" id="edit-user-nim" class="form-input">
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+            <button type="button" class="btn-refresh-logs" id="btn-cancel-edit-user" style="background: var(--surface-warm); border: 1px solid var(--sand-cream); color: var(--olive-green); padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;">Batal</button>
+            <button type="submit" class="btn-create" style="padding: 0.5rem 1.25rem;">Simpan Perubahan</button>
           </div>
         </form>
       </div>

@@ -5,6 +5,29 @@
  */
 
 (function () {
+  // Guard otomatis: jika user membuka lewat VS Code Live Server (port 5500) atau file://,
+  // arahkan otomatis ke server Express VirtualClicker (http://localhost:3000) bila aktif.
+  (function redirectFromStaticLiveServer() {
+    const proto = window.location.protocol;
+    const port = window.location.port;
+    const path = window.location.pathname || '/';
+    const isLiveServer = port === '5500' || proto === 'file:' || (port && port !== '3000' && path.indexOf('/public/') !== -1);
+    if (!isLiveServer) return;
+
+    let cleanPath = path.replace(/^.*\/public(?=\/)/i, '');
+    if (!cleanPath || cleanPath === '/') cleanPath = '/index.html';
+    const targetHost = (window.location.hostname && window.location.hostname !== '127.0.0.1' && proto !== 'file:')
+      ? window.location.hostname
+      : 'localhost';
+    const targetUrl = `http://${targetHost}:3000${cleanPath}${window.location.search || ''}`;
+
+    fetch(`http://${targetHost}:3000/api/info`)
+      .then((r) => {
+        if (r.ok) window.location.replace(targetUrl);
+      })
+      .catch(() => {});
+  })();
+
   let dialogOverlay = null;
   let dialogCard = null;
   let iconWrapper = null;

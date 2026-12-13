@@ -1,14 +1,11 @@
-const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const db = require('./db');
 const mailer = require('./mailer');
 
-// Memory sessions store: token -> { username, role, classCode, createdAt }
-const activeSessions = new Map();
+const JWT_SECRET = process.env.JWT_SECRET || 'virtualclicker-campus-rbac-jwt-secret-2026';
 
-// PBKDF2 Password Hashing
-function hashPassword(password, salt) {
-  return crypto.pbkdf2Sync(password, salt, 10000, 64, 'sha512').toString('hex');
-}
+// Blacklist token yang sudah logout sebelum masa berlaku JWT habis
+const revokedTokens = new Set();
 
 // ==========================================
 // ACCESS CODES MANAGEMENT (KHUSUS ADMIN)
@@ -26,7 +23,7 @@ async function createAccessCode(code, name, quota) {
     return { success: false, message: 'Nama kelas/kelompok wajib diisi!' };
   }
   if (numQuota < 1) {
-    return { success: false, message: 'Jumlah kuota minimal 1 siswa!' };
+    return { success: false, message: 'Jumlah kuota minimal 1 mahasiswa!' };
   }
 
   const existing = await db.getAccessCode(cleanCode);
@@ -46,7 +43,7 @@ async function createAccessCode(code, name, quota) {
   const saved = await db.saveAccessCode(newCodeData);
   return {
     success: true,
-    message: `Kode akses ${cleanCode} untuk ${numQuota} siswa berhasil dibuat!`,
+    message: `Kode akses ${cleanCode} untuk ${numQuota} mahasiswa berhasil dibuat!`,
     data: saved
   };
 }
@@ -65,10 +62,10 @@ async function deleteAccessCode(code) {
 }
 
 // ==========================================
-// REGISTRATION (WAJIB MENGGUNAKAN KODE AKSES)
+// REGISTRATION (MAHASISWA VIA KODE AKSES)
 // ==========================================
 
-async function registerStudent(username, email, password, accessCode) {
+async function registerStudent(username, email, password, accessCode, fullName = '', nimOrNidn = '') {
   if (!username || !password) {
     return { success: false, message: 'Username dan password wajib diisi!' };
   }
@@ -92,7 +89,6 @@ async function registerStudent(username, email, password, accessCode) {
     return { success: false, message: 'Password minimal 6 karakter!' };
   }
 
-  // Cek apakah email sudah terdaftar pada pengguna lain
   const existingEmail = await db.getUserByEmail(cleanEmail);
   if (existingEmail) {
     return { success: false, message: 'Alamat email ini sudah terdaftar! Gunakan email lain atau gunakan fitur Lupa Kata Sandi.' };
@@ -111,63 +107,71 @@ async function registerStudent(username, email, password, accessCode) {
 
   const existingUser = await db.getUser(cleanUsername);
   if (existingUser) {
-    return { success: false, message: 'Username sudah digunakan oleh siswa lain! Gunakan username unik Anda.' };
+    return { success: false, message: 'Username sudah digunakan oleh pengguna lain! Gunakan username unik Anda.' };
   }
 
-  // Buat akun siswa
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = hashPassword(password, salt);
+  // Enkripsi password dengan Bcrypt
+  const passwordHash = await db.bcryptHashPassword(password);
 
-  const newUser = {
+  const createdUser = await db.createUser({
     username: cleanUsername,
+    fullName: (fullName || cleanUsername).trim(),
     email: cleanEmail,
-    salt,
-    hash,
-    role: 'student',
+    nimOrNidn: (nimOrNidn || '').trim() || null,
+    passwordHash,
+    role: 'mahasiswa',
     classCode: cleanCode,
+    isActive: true,
     createdAt: new Date().toISOString()
-  };
-  await db.createUser(newUser);
+  });
 
-  // Update kuota kode akses & siswa dalam folder
   await db.addStudentToCode(cleanCode, {
     username: cleanUsername,
     registeredAt: new Date().toISOString()
   });
 
-  // Buat sesi aktif
-  const token = crypto.randomBytes(32).toString('hex');
-  activeSessions.set(token, {
-    username: cleanUsername,
-    email: cleanEmail,
-    role: 'student',
-    classCode: cleanCode,
-    createdAt: Date.now()
-  });
+  const token = signJwtToken(createdUser);
 
-  // Catat log pendaftaran
   await db.recordActivityLog({
     username: cleanUsername,
     classCode: cleanCode,
     event: 'register',
-    details: `Siswa baru (${cleanEmail}) terdaftar di kelas ${codeData.name} (${cleanCode})`
+    details: `Mahasiswa baru (${cleanEmail}) terdaftar di kelas ${codeData.name} (${cleanCode})`
   });
 
   return {
     success: true,
-    message: `Registrasi siswa berhasil! Terdaftar di "${codeData.name}"`,
+    message: `Registrasi mahasiswa berhasil! Terdaftar di "${codeData.name}"`,
     token,
     user: {
-      username: cleanUsername,
-      email: cleanEmail,
-      role: 'student',
+      id: createdUser.id,
+      username: createdUser.username,
+      fullName: createdUser.fullName,
+      email: createdUser.email,
+      nimOrNidn: createdUser.nimOrNidn,
+      role: 'mahasiswa',
       classCode: cleanCode
     }
   };
 }
 
 // ==========================================
-// LOGIN
+// JWT TOKEN HELPER
+// ==========================================
+
+function signJwtToken(user) {
+  const payload = {
+    id: user.id || user.usernameKey,
+    username: user.username,
+    fullName: user.fullName || user.username,
+    role: db.normalizeRole(user.role),
+    classCode: user.classCode || null
+  };
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: '24h' });
+}
+
+// ==========================================
+// LOGIN (ADMIN, DOSEN, MAHASISWA)
 // ==========================================
 
 async function loginUser(username, password) {
@@ -178,30 +182,28 @@ async function loginUser(username, password) {
   const user = await db.getUser(cleanKey);
 
   if (!user) {
-    return { success: false, message: 'Akun tidak ditemukan! Silakan daftar dengan kode akses dari Admin.' };
+    return { success: false, message: 'Akun tidak ditemukan! Silakan daftar atau hubungi Admin.' };
   }
 
-  const computedHash = hashPassword(password, user.salt);
-  if (computedHash !== user.hash) {
+  if (user.isActive === false) {
+    return { success: false, message: 'Akun Anda sedang dinonaktifkan oleh Administrator.' };
+  }
+
+  const isPasswordValid = await db.verifyUserPassword(password, user);
+  if (!isPasswordValid) {
     return { success: false, message: 'Password salah!' };
   }
 
-  // Buat session token
-  const token = crypto.randomBytes(32).toString('hex');
-  const userRole = user.role || (cleanKey === 'admin' ? 'admin' : 'student');
-  activeSessions.set(token, {
-    username: user.username,
-    role: userRole,
-    classCode: user.classCode || null,
-    createdAt: Date.now()
-  });
+  await db.updateUserLastLogin(user.username);
 
-  // Catat aktivitas login
+  const userRole = cleanKey === 'admin' ? 'admin' : db.normalizeRole(user.role);
+  const token = signJwtToken({ ...user, role: userRole });
+
   await db.recordActivityLog({
     username: user.username,
     classCode: user.classCode || null,
     event: 'login',
-    details: `User login sebagai ${userRole}`
+    details: `User login sebagai ${userRole.toUpperCase()}`
   });
 
   return {
@@ -209,31 +211,40 @@ async function loginUser(username, password) {
     message: 'Login berhasil!',
     token,
     user: {
+      id: user.id || user.usernameKey,
       username: user.username,
+      fullName: user.fullName || user.username,
+      email: user.email || null,
+      nimOrNidn: user.nimOrNidn || null,
       role: userRole,
       classCode: user.classCode || null
     }
   };
 }
 
-// Verify Session (Synchronous from Memory Map)
+// Verify JWT Session
 function verifySession(token) {
-  if (!token || !activeSessions.has(token)) {
+  if (!token || revokedTokens.has(token)) {
     return null;
   }
-  const session = activeSessions.get(token);
-  // Sesi berlaku 24 jam
-  if (Date.now() - session.createdAt > 24 * 60 * 60 * 1000) {
-    activeSessions.delete(token);
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    return {
+      id: decoded.id,
+      username: decoded.username,
+      fullName: decoded.fullName || decoded.username,
+      role: db.normalizeRole(decoded.role),
+      classCode: decoded.classCode || null
+    };
+  } catch (err) {
     return null;
   }
-  return session;
 }
 
-// Logout
+// Logout (Revoke JWT until expiry)
 function logoutUser(token) {
-  if (token && activeSessions.has(token)) {
-    activeSessions.delete(token);
+  if (token) {
+    revokedTokens.add(token);
   }
   return { success: true };
 }
@@ -250,20 +261,17 @@ async function requestPasswordReset(email) {
   const user = await db.getUserByEmail(cleanEmail);
 
   if (!user) {
-    return { 
-      success: false, 
-      message: 'Alamat email tidak ditemukan dalam database! Pastikan email yang dimasukkan sama dengan saat mendaftar.' 
+    return {
+      success: false,
+      message: 'Alamat email tidak ditemukan dalam database! Pastikan email yang dimasukkan sama dengan saat mendaftar.'
     };
   }
 
-  // Buat kode verifikasi 6 digit numerik
   const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
-  // Berlaku 15 menit
   const expires = new Date(Date.now() + 15 * 60 * 1000);
 
   await db.savePasswordResetCode(user.username, resetCode, expires);
 
-  // Kirim email (SMTP nyata atau fallback mode dev di console)
   const mailResult = await mailer.sendPasswordResetCode(user.email || cleanEmail, user.username, resetCode);
 
   await db.recordActivityLog({
@@ -305,9 +313,7 @@ async function resetPasswordWithCode(email, code, newPassword) {
     return { success: false, message: 'Tidak ada permintaan reset sandi aktif untuk akun ini. Silakan minta kode baru.' };
   }
 
-  const now = new Date();
-  const expiryDate = new Date(user.resetCodeExpires);
-  if (now > expiryDate) {
+  if (new Date() > new Date(user.resetCodeExpires)) {
     return { success: false, message: 'Kode verifikasi sudah kadaluarsa (lebih dari 15 menit). Silakan minta kode reset baru.' };
   }
 
@@ -315,13 +321,11 @@ async function resetPasswordWithCode(email, code, newPassword) {
     return { success: false, message: 'Kode verifikasi salah! Periksa kembali 6 digit angka di email Anda.' };
   }
 
-  // Update password baru
   const updated = await db.updateUserPassword(user.username, newPassword);
   if (!updated) {
     return { success: false, message: 'Gagal memperbarui kata sandi di database.' };
   }
 
-  // Bersihkan reset code agar tidak bisa dipakai ulang
   await db.clearPasswordResetCode(user.username);
 
   await db.recordActivityLog({
@@ -338,39 +342,132 @@ async function resetPasswordWithCode(email, code, newPassword) {
 }
 
 // ==========================================
-// ADMIN USER MANAGEMENT (EDIT, HAPUS, LIHAT)
+// ADMIN USER MANAGEMENT (CREATE, EDIT, RESET PASSWORD, DELETE)
 // ==========================================
 
-async function editUserPassword(username, newPassword) {
-  if (!username || !newPassword || newPassword.length < 6) {
+async function adminCreateUser({ username, fullName, email, password, role, nimOrNidn, classCode }) {
+  const cleanUsername = (username || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const targetRole = db.normalizeRole(role || 'mahasiswa');
+
+  if (!cleanUsername || cleanUsername.length < 3) {
+    return { success: false, message: 'Username minimal 3 karakter!' };
+  }
+  if (!password || password.length < 6) {
+    return { success: false, message: 'Password minimal 6 karakter!' };
+  }
+  if (!['admin', 'dosen', 'mahasiswa'].includes(targetRole)) {
+    return { success: false, message: 'Role tidak valid! Pilih: admin, dosen, atau mahasiswa.' };
+  }
+
+  const existingUser = await db.getUser(cleanUsername);
+  if (existingUser) {
+    return { success: false, message: `Username "${cleanUsername}" sudah digunakan!` };
+  }
+
+  if (cleanEmail) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(cleanEmail)) {
+      return { success: false, message: 'Format email tidak valid!' };
+    }
+    const existingEmail = await db.getUserByEmail(cleanEmail);
+    if (existingEmail) {
+      return { success: false, message: 'Alamat email sudah digunakan oleh akun lain!' };
+    }
+  }
+
+  const passwordHash = await db.bcryptHashPassword(password);
+  const created = await db.createUser({
+    username: cleanUsername,
+    fullName: (fullName || cleanUsername).trim(),
+    email: cleanEmail || null,
+    nimOrNidn: (nimOrNidn || '').trim() || null,
+    passwordHash,
+    role: targetRole,
+    classCode: classCode ? String(classCode).toUpperCase().trim() : null,
+    isActive: true,
+    createdAt: new Date().toISOString()
+  });
+
+  await db.recordActivityLog({
+    username: 'ADMIN',
+    classCode: created.classCode,
+    event: 'admin_create_user',
+    details: `Admin membuat akun baru ${created.username} dengan role ${targetRole.toUpperCase()}`
+  });
+
+  return {
+    success: true,
+    message: `Akun ${created.username} (${targetRole.toUpperCase()}) berhasil dibuat dengan enkripsi Bcrypt!`,
+    data: {
+      id: created.id,
+      username: created.username,
+      fullName: created.fullName,
+      email: created.email,
+      nimOrNidn: created.nimOrNidn,
+      role: created.role,
+      classCode: created.classCode,
+      isActive: created.isActive,
+      createdAt: created.createdAt
+    }
+  };
+}
+
+async function adminUpdateUser(identifier, updates) {
+  const existing = (await db.getUserById(identifier)) || (await db.getUser(identifier));
+  if (!existing) {
+    return { success: false, message: 'Akun pengguna tidak ditemukan.' };
+  }
+  const updated = await db.updateUserAccount(identifier, updates);
+  await db.recordActivityLog({
+    username: 'ADMIN',
+    event: 'admin_update_user',
+    details: `Admin memperbarui profil/role akun ${updated.username} (Role: ${updated.role})`
+  });
+  return {
+    success: true,
+    message: `Data akun ${updated.username} berhasil diperbarui.`,
+    data: {
+      id: updated.id,
+      username: updated.username,
+      fullName: updated.fullName,
+      email: updated.email,
+      nimOrNidn: updated.nimOrNidn,
+      role: updated.role,
+      classCode: updated.classCode,
+      isActive: updated.isActive
+    }
+  };
+}
+
+async function editUserPassword(identifier, newPassword) {
+  if (!identifier || !newPassword || newPassword.length < 6) {
     return { success: false, message: 'Password baru minimal 6 karakter!' };
   }
-  const cleanUsername = username.trim();
-  const ok = await db.updateUserPassword(cleanUsername, newPassword);
+  const existing = (await db.getUserById(identifier)) || (await db.getUser(identifier));
+  if (!existing) {
+    return { success: false, message: 'Pengguna tidak ditemukan.' };
+  }
+
+  const ok = await db.updateUserPassword(existing.username, newPassword);
   if (ok) {
     await db.recordActivityLog({
       username: 'ADMIN',
       event: 'password_reset',
-      details: `Admin berhasil mengubah kata sandi untuk akun ${cleanUsername}`
+      details: `Admin mereset kata sandi (bcrypt) untuk akun ${existing.username} (${existing.role})`
     });
-    return { success: true, message: `Kata sandi akun ${cleanUsername} berhasil diperbarui!` };
+    return { success: true, message: `Kata sandi akun ${existing.username} berhasil direset secara terenkripsi!` };
   }
-  return { success: false, message: 'Pengguna tidak ditemukan atau gagal memperbarui password.' };
+  return { success: false, message: 'Gagal memperbarui password.' };
 }
 
-async function deleteUser(username) {
-  const result = await db.deleteUser(username);
+async function deleteUser(identifier) {
+  const result = await db.deleteUser(identifier);
   if (result.success) {
-    // Hapus sesi aktif jika user sedang online
-    for (const [token, sess] of activeSessions.entries()) {
-      if (sess.username.toLowerCase() === username.toLowerCase()) {
-        activeSessions.delete(token);
-      }
-    }
     await db.recordActivityLog({
       username: 'ADMIN',
       event: 'user_deleted',
-      details: `Admin menghapus akun ${username}`
+      details: `Admin menghapus akun ${identifier}`
     });
   }
   return result;
@@ -387,18 +484,23 @@ async function getAllUsersDetailed() {
     const u = users[key];
     const userFiles = await db.getUserFiles(u.username);
     list.push({
+      id: u.id || key,
       username: u.username,
-      role: u.role || 'student',
+      fullName: u.fullName || u.username,
+      email: u.email || '-',
+      nimOrNidn: u.nimOrNidn || '-',
+      role: db.normalizeRole(u.role),
       classCode: u.classCode || null,
       className: u.classCode && codeMap[u.classCode] ? codeMap[u.classCode] : (u.classCode || 'Umum'),
+      isActive: u.isActive !== false,
       createdAt: u.createdAt,
+      lastLogin: u.lastLogin || null,
       fileCount: userFiles.length
     });
   }
   return list;
 }
 
-// Backward compatibility loaders
 async function loadUsers() {
   return await db.getAllUsers();
 }
@@ -413,6 +515,7 @@ async function loadAccessCodes() {
 }
 
 module.exports = {
+  JWT_SECRET,
   initDatabase: db.initDatabase,
   resetDatabaseToAdminOnly: db.localResetToAdminOnly,
   createAccessCode,
@@ -426,14 +529,39 @@ module.exports = {
   logoutUser,
   loadUsers,
   loadAccessCodes,
+  adminCreateUser,
+  adminUpdateUser,
   editUserPassword,
   deleteUser,
   getAllUsersDetailed,
+  getUserById: db.getUserById,
+  getUser: db.getUser,
+  createRoom: db.createRoom,
+  getRoomById: db.getRoomById,
+  getRoomByCode: db.getRoomByCode,
+  getRoomsByDosen: db.getRoomsByDosen,
+  getAllRooms: db.getAllRooms,
+  updateRoom: db.updateRoom,
   saveUserFile: db.saveUserFile,
   getUserFiles: db.getUserFiles,
+  getFilesByRoom: db.getFilesByRoom,
+  getAllFiles: db.getAllFiles,
   getFileById: db.getFileById,
+  updateFileMeta: db.updateFileMeta,
   deleteUserFile: db.deleteUserFile,
   cleanupExpiredFiles: db.cleanupExpiredFiles,
+  createQuiz: db.createQuiz,
+  getQuizzesByRoom: db.getQuizzesByRoom,
+  getQuizById: db.getQuizById,
+  submitQuizAnswer: db.submitQuizAnswer,
+  closeQuiz: db.closeQuiz,
+  upsertAttendance: db.upsertAttendance,
+  getAttendanceRecord: db.getAttendanceRecord,
+  getAttendanceByRoom: db.getAttendanceByRoom,
+  getRoomsJoinedByMahasiswa: db.getRoomsJoinedByMahasiswa,
+  createQuestion: db.createQuestion,
+  getQuestionsByRoom: db.getQuestionsByRoom,
+  updateQuestionStatus: db.updateQuestionStatus,
   getDbStatus: db.getDbStatus,
   recordActivityLog: db.recordActivityLog,
   getActivityLogs: db.getActivityLogs

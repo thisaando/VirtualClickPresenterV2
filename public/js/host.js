@@ -1,5 +1,72 @@
 // Host Presentation & Laser Pointer Engine
 document.addEventListener('DOMContentLoaded', () => {
+  // Opening Intro Overlay Engine (1x per tab session, max 1.6s)
+  (function initOpeningIntro() {
+    const overlay = document.getElementById('intro-overlay');
+    if (!overlay) return;
+
+    const btnSkip = document.getElementById('btn-skip-intro');
+    const INTRO_STORAGE_KEY = 'vc_intro_seen';
+    const qs = window.location.search || '';
+    const isControllerTarget = /[?&](room|token)=|[?&]role=controller\b/i.test(qs);
+    const fromPort5500 = Boolean(document.referrer && document.referrer.indexOf(':5500') !== -1);
+    const isStaticPort = window.location.port === '5500' || window.location.protocol === 'file:';
+    const prefersReducedMotion = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+
+    let alreadySeen = false;
+    try {
+      alreadySeen = sessionStorage.getItem(INTRO_STORAGE_KEY) === '1';
+      if (fromPort5500 && !isStaticPort) {
+        sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+        alreadySeen = true;
+      }
+    } catch (e) {}
+
+    let fadeTimer = null;
+    let hideTimer = null;
+
+    function closeIntro(immediate) {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+      try {
+        sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+      } catch (e) {}
+
+      if (immediate || prefersReducedMotion) {
+        overlay.classList.add('is-fading-out', 'is-hidden');
+        return;
+      }
+
+      overlay.classList.add('is-fading-out');
+      hideTimer = setTimeout(() => {
+        overlay.classList.add('is-hidden');
+      }, 360);
+    }
+
+    if (alreadySeen || isStaticPort || isControllerTarget || prefersReducedMotion) {
+      overlay.classList.add('is-fading-out', 'is-hidden');
+      try {
+        if (!isStaticPort) sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+      } catch (e) {}
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+    } catch (e) {}
+
+    if (btnSkip) {
+      btnSkip.addEventListener('click', () => closeIntro(false));
+    }
+
+    // Total durasi maksimal <= 1.6 detik (fade-out di 1150ms, selesai di 1510ms)
+    fadeTimer = setTimeout(() => {
+      closeIntro(false);
+    }, 1150);
+  })();
+
   // DOM Elements
   const slides = document.querySelectorAll('.slide');
   const slidesDeck = document.getElementById('slides-deck');
@@ -50,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const usernameDisplay = document.getElementById('username-display');
   const btnLogout = document.getElementById('btn-logout');
   const btnAdminLink = document.getElementById('btn-admin-link');
+  const btnCampusLink = document.getElementById('btn-campus-link');
 
   // External presentation elements
   const pdfContainer = document.getElementById('pdf-container');
@@ -264,6 +332,74 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${presentationMode}:${currentSlideIndex}`;
   }
 
+  function captureAndEmitSlidePreview() {
+    if (!socket || !roomCode) return;
+
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const aspectRatio = Math.max(0.5, vw / vh);
+    const slideKey = getActiveSlideKey();
+
+    const payload = {
+      slideKey,
+      mode: presentationMode,
+      current: currentSlideIndex,
+      total: totalSlides,
+      aspectRatio,
+      hostWidth: vw,
+      hostHeight: vh,
+      isBlank: blackScreen ? blackScreen.classList.contains('active') : false,
+      annotations: annotationsBySlide[slideKey] || []
+    };
+
+    try {
+      if (presentationMode === 'pdf' && pdfCanvas && pdfCanvas.width > 0 && pdfCanvas.height > 0) {
+        const previewW = 960;
+        const previewH = Math.max(240, Math.round(previewW / aspectRatio));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = previewW;
+        offscreen.height = previewH;
+        const octx = offscreen.getContext('2d');
+
+        // Background sama dengan #pdf-container (--bg-ivory)
+        octx.fillStyle = '#FBF9F5';
+        octx.fillRect(0, 0, previewW, previewH);
+
+        const rect = pdfCanvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const dx = (rect.left / vw) * previewW;
+          const dy = (rect.top / vh) * previewH;
+          const dw = (rect.width / vw) * previewW;
+          const dh = (rect.height / vh) * previewH;
+          octx.drawImage(pdfCanvas, dx, dy, dw, dh);
+        } else {
+          const scale = Math.min(previewW / pdfCanvas.width, previewH / pdfCanvas.height);
+          const dw = pdfCanvas.width * scale;
+          const dh = pdfCanvas.height * scale;
+          octx.drawImage(pdfCanvas, (previewW - dw) / 2, (previewH - dh) / 2, dw, dh);
+        }
+
+        payload.imageDataUrl = offscreen.toDataURL('image/jpeg', 0.72);
+      } else if ((presentationMode === 'default' || presentationMode === 'pptx') && slidesDeck) {
+        const activeSlide = slidesDeck.querySelector('.slide.active') || slidesDeck.querySelectorAll('.slide')[currentSlideIndex];
+        if (activeSlide) {
+          payload.html = activeSlide.innerHTML;
+          payload.isPptx = presentationMode === 'pptx';
+        }
+      } else if (presentationMode === 'docx' && docxWrapper) {
+        payload.html = docxWrapper.innerHTML.slice(0, 80000);
+      } else if (presentationMode === 'xlsx' && xlsxTableWrapper) {
+        payload.html = xlsxTableWrapper.innerHTML.slice(0, 80000);
+      } else if (presentationMode === 'gslides') {
+        payload.title = 'Google Slides Live';
+      }
+    } catch (err) {
+      console.warn('Preview capture notice:', err.message);
+    }
+
+    socket.emit('slide_preview', payload);
+  }
+
   function updateSlide(index) {
     if (index < 0) index = 0;
     if (index >= totalSlides) index = totalSlides - 1;
@@ -290,6 +426,9 @@ document.addEventListener('DOMContentLoaded', () => {
         slideKey: getActiveSlideKey()
       });
       notifyPresentationActivity();
+      if (presentationMode !== 'pdf') {
+        captureAndEmitSlidePreview();
+      }
     }
   }
 
@@ -303,6 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function toggleBlank() {
     blackScreen.classList.toggle('active');
+    captureAndEmitSlidePreview();
   }
 
   function toggleFullscreen() {
@@ -389,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       await page.render(renderContext).promise;
       isPdfRendering = false;
+      captureAndEmitSlidePreview();
 
       if (pdfPagePending !== null) {
         const nextNum = pdfPagePending;
@@ -604,11 +745,46 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Tombol Buka File di HUD Bottom Bar
+  function hideLaptopPickerPrompt() {
+    const existing = document.getElementById('remote-laptop-picker-banner');
+    if (existing) existing.remove();
+  }
+
+  function showLaptopPickerPrompt() {
+    hideLaptopPickerPrompt();
+    const banner = document.createElement('div');
+    banner.id = 'remote-laptop-picker-banner';
+    banner.style.cssText = 'position:fixed; top:4.5rem; left:50%; transform:translateX(-50%); z-index:9998; background:var(--bg-surface, #fff); border:2px solid var(--olive-green, #4A5240); border-radius:14px; padding:0.9rem 1.25rem; box-shadow:0 12px 32px rgba(44,49,37,0.22); display:flex; align-items:center; gap:0.85rem; max-width:92vw;';
+    banner.innerHTML = `
+      <span style="font-size:1.35rem;">💻</span>
+      <div style="font-size:0.86rem; color:var(--text-olive-dark, #272C21); line-height:1.35;">
+        <strong>Permintaan Buka File dari HP</strong><br>
+        <span>Pilih berkas presentasi (PDF / PPTX / Word / Excel) dari laptop ini.</span>
+      </div>
+      <button type="button" id="btn-remote-pick-file" style="background:var(--olive-green, #4A5240); color:#fff; border:none; border-radius:8px; padding:0.5rem 0.9rem; font-weight:700; font-size:0.82rem; cursor:pointer; white-space:nowrap;">📂 Pilih File</button>
+      <button type="button" id="btn-remote-pick-close" style="background:transparent; border:1px solid var(--sand-cream, #D8CFC4); color:var(--text-olive, #4A5240); border-radius:8px; padding:0.45rem 0.65rem; font-weight:700; cursor:pointer;">✕</button>
+    `;
+    document.body.appendChild(banner);
+    const pickBtn = document.getElementById('btn-remote-pick-file');
+    const closeBtn = document.getElementById('btn-remote-pick-close');
+    if (pickBtn) {
+      pickBtn.addEventListener('click', () => {
+        hideLaptopPickerPrompt();
+        if (pdfFileInput) pdfFileInput.click();
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener('click', hideLaptopPickerPrompt);
+    }
+  }
+
   btnOpenPdf.addEventListener('click', () => {
+    hideLaptopPickerPrompt();
     pdfFileInput.click();
   });
 
   pdfFileInput.addEventListener('change', (e) => {
+    hideLaptopPickerPrompt();
     const file = e.target.files[0];
     if (file) {
       handlePresentationFile(file);
@@ -834,13 +1010,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const buffer = await res.arrayBuffer();
 
       if (fileType === 'pdf') {
-        loadPdfData(new Uint8Array(buffer), originalName, fileId);
-      } else if (fileType === 'docx') {
-        loadDocxData(buffer, originalName, fileId);
-      } else if (fileType === 'xlsx') {
-        loadXlsxData(buffer, originalName, fileId);
-      } else if (fileType === 'pptx') {
-        loadPptxData(buffer, originalName, fileId);
+        await loadPdfData(new Uint8Array(buffer), originalName, fileId);
+      } else if (fileType === 'docx' || fileType === 'doc') {
+        await loadDocxData(buffer, originalName, fileId);
+      } else if (fileType === 'xlsx' || fileType === 'xls') {
+        await loadXlsxData(buffer, originalName, fileId);
+      } else if (fileType === 'pptx' || fileType === 'ppt') {
+        await loadPptxData(buffer, originalName, fileId);
       } else {
         showToast('Format berkas tidak dikenali.');
       }
@@ -1188,6 +1364,18 @@ document.addEventListener('DOMContentLoaded', () => {
       btnAdminLink.style.display = 'none';
     }
 
+    // Tampilkan tombol Portal Kelas Kampus sesuai role (Dosen / Mahasiswa / Admin)
+    if (btnCampusLink) {
+      btnCampusLink.style.display = 'inline-flex';
+      if (currentUser.role === 'dosen') {
+        btnCampusLink.textContent = '🎓 Portal Kelas Dosen';
+      } else if (currentUser.role === 'mahasiswa') {
+        btnCampusLink.textContent = '📚 Ruang Kelas Mahasiswa';
+      } else {
+        btnCampusLink.textContent = '🏫 Portal Kampus';
+      }
+    }
+
     initHostSocket();
   }
 
@@ -1205,6 +1393,13 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     authError.style.display = 'none';
     if (authSuccessAlert) authSuccessAlert.style.display = 'none';
+
+    if (window.location.protocol === 'file:') {
+      authError.textContent = 'Halaman dibuka dari file lokal. Jalankan server lalu akses melalui http://localhost:3000';
+      authError.style.display = 'block';
+      return;
+    }
+
     const username = authUsernameInput.value.trim();
     const password = authPasswordInput.value;
     const email = authEmailInput ? authEmailInput.value.trim() : '';
@@ -1223,7 +1418,21 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
+
+      const rawText = await res.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        if (res.status === 405) {
+          const cleanPath = (window.location.pathname || '/index.html').replace(/^.*\/public(?=\/)/i, '');
+          const redirectUrl = `http://localhost:3000${cleanPath}${window.location.search || ''}`;
+          setTimeout(() => { window.location.href = redirectUrl; }, 1200);
+          throw new Error(`HTTP 405: Halaman dibuka lewat Live Server (port ${window.location.port || '-'}), bukan server Node.js. Mengalihkan ke http://localhost:3000...`);
+        }
+        throw new Error(`Respons server tidak valid (HTTP ${res.status})`);
+      }
+
       btnAuthSubmit.disabled = false;
       btnAuthSubmit.textContent = authMode === 'login' ? 'Masuk ke VirtualClicker' : 'Daftar Akun Baru';
 
@@ -1240,7 +1449,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       btnAuthSubmit.disabled = false;
       btnAuthSubmit.textContent = authMode === 'login' ? 'Masuk ke VirtualClicker' : 'Daftar Akun Baru';
-      authError.textContent = 'Gagal menghubungi server.';
+      authError.textContent = err && err.message && (err.message.startsWith('Respons server') || err.message.startsWith('HTTP 405:'))
+        ? err.message
+        : 'Gagal terhubung ke server. Pastikan server Node.js berjalan di http://localhost:3000';
       authError.style.display = 'block';
     }
   });
@@ -1476,12 +1687,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     socket.on('connect', () => {
       console.log('[SOCKET] Connected to server with ID:', socket.id);
-      socket.emit('create_room', { authToken }, async (response) => {
+      socket.emit('create_room', { authToken, campusRoomId: campusRoomIdParam }, async (response) => {
         if (response && response.success) {
           roomCode = response.room;
           secretToken = response.secretToken;
+          if (response.annotations && typeof response.annotations === 'object') {
+            annotationsBySlide = { ...response.annotations, ...annotationsBySlide };
+          }
           roomCodeText.textContent = roomCode;
           console.log('[ROOM SECURE] Room:', roomCode, 'Owner:', response.owner);
+          captureAndEmitSlidePreview();
 
           try {
             const res = await fetch(`/api/qr?room=${roomCode}&token=${secretToken}`);
@@ -1514,6 +1729,33 @@ document.addEventListener('DOMContentLoaded', () => {
         mode: presentationMode,
         slideKey: getActiveSlideKey()
       });
+      captureAndEmitSlidePreview();
+    });
+
+    socket.on('request_slide_preview', () => {
+      captureAndEmitSlidePreview();
+    });
+
+    socket.on('load_presentation', async (data) => {
+      if (!data || !data.fileId) return;
+      const fileType = (data.fileType || data.format || '').toLowerCase();
+      const title = data.originalName || data.title || 'Presentasi';
+      if (typeof window.openSavedAssignmentFile === 'function') {
+        await window.openSavedAssignmentFile(data.fileId, fileType, title);
+        captureAndEmitSlidePreview();
+      }
+    });
+
+    socket.on('request_laptop_file_picker', () => {
+      handleUserActivity();
+      showLaptopPickerPrompt();
+      if (pdfFileInput) {
+        try {
+          pdfFileInput.click();
+        } catch (e) {
+          // Browser mungkin memblokir file dialog tanpa klik langsung; banner di layar tetap muncul
+        }
+      }
     });
 
     // Saat Smartphone controller terputus
@@ -1535,6 +1777,13 @@ document.addEventListener('DOMContentLoaded', () => {
         case 'last': updateSlide(totalSlides - 1); break;
         case 'blank': toggleBlank(); break;
         case 'unblank': blackScreen.classList.remove('active'); break;
+        case 'subtitle_toggle':
+          if (data.lang) setSubtitleLanguage(data.lang, false);
+          setSubtitleEnabled(typeof data.enabled === 'boolean' ? data.enabled : !isSubtitleEnabled);
+          break;
+        case 'subtitle_lang':
+          if (data.lang) setSubtitleLanguage(data.lang, true);
+          break;
       }
     });
 
@@ -1843,6 +2092,518 @@ document.addEventListener('DOMContentLoaded', () => {
   const roomParam = urlParams.get('room');
   const tokenParam = urlParams.get('token');
   const roleParam = urlParams.get('role');
+  const campusRoomIdParam = urlParams.get('roomId') || null;
+
+  // ==========================================
+  // EXPORT PNG (OFFSCREEN CANVAS) & MULTI-SLIDE PDF (@media print)
+  // ==========================================
+  function initHostExportControls() {
+    if (!document.getElementById('host-export-print-style')) {
+      const style = document.createElement('style');
+      style.id = 'host-export-print-style';
+      style.textContent = `
+        #host-print-export-sheet {
+          display: none;
+        }
+        @media print {
+          @page {
+            size: landscape;
+            margin: 0.4cm;
+          }
+          body > *:not(#host-print-export-sheet) {
+            display: none !important;
+          }
+          #host-print-export-sheet {
+            display: block !important;
+            width: 100%;
+            background: #ffffff;
+          }
+          .host-print-slide-page {
+            width: 100%;
+            page-break-after: always;
+            break-after: page;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 0;
+          }
+          .host-print-slide-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
+          }
+          .host-print-slide-page img {
+            width: 100%;
+            max-height: 96vh;
+            object-fit: contain;
+            display: block;
+            border-radius: 6px;
+          }
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    let printSheet = document.getElementById('host-print-export-sheet');
+    if (!printSheet) {
+      printSheet = document.createElement('div');
+      printSheet.id = 'host-print-export-sheet';
+      document.body.appendChild(printSheet);
+    }
+
+    const hudActions = document.querySelector('#bottom-bar .hud-actions');
+    if (hudActions && !document.getElementById('btn-export-png')) {
+      const btnPng = document.createElement('button');
+      btnPng.type = 'button';
+      btnPng.className = 'btn-hud';
+      btnPng.id = 'btn-export-png';
+      btnPng.title = 'Export Slide Aktif + Anotasi (PNG)';
+      btnPng.innerHTML = '<span>🖼️</span><span>Export PNG</span>';
+      btnPng.addEventListener('click', exportActiveSlidePng);
+
+      const btnPdf = document.createElement('button');
+      btnPdf.type = 'button';
+      btnPdf.className = 'btn-hud';
+      btnPdf.id = 'btn-export-pdf';
+      btnPdf.title = 'Export Semua Slide + Anotasi (PDF Cetak)';
+      btnPdf.innerHTML = '<span>📄</span><span>Export PDF</span>';
+      btnPdf.addEventListener('click', exportMultiSlidePdf);
+
+      const fsBtn = document.getElementById('btn-fullscreen');
+      if (fsBtn && fsBtn.parentElement === hudActions) {
+        hudActions.insertBefore(btnPng, fsBtn);
+        hudActions.insertBefore(btnPdf, fsBtn);
+      } else {
+        hudActions.appendChild(btnPng);
+        hudActions.appendChild(btnPdf);
+      }
+    }
+  }
+
+  function wrapCanvasText(targetCtx, text, x, y, maxWidth, lineHeight, maxLines) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return y;
+    let line = '';
+    let linesDrawn = 0;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? `${line} ${words[i]}` : words[i];
+      if (targetCtx.measureText(test).width > maxWidth && line) {
+        targetCtx.fillText(line, x, y);
+        y += lineHeight;
+        linesDrawn++;
+        line = words[i];
+        if (maxLines && linesDrawn >= maxLines) {
+          return y;
+        }
+      } else {
+        line = test;
+      }
+    }
+    if (line && (!maxLines || linesDrawn < maxLines)) {
+      targetCtx.fillText(line, x, y);
+      y += lineHeight;
+    }
+    return y;
+  }
+
+  function drawSlideDomToCanvas(targetCtx, w, h, slideEl, slideIndex, isDark) {
+    targetCtx.save();
+    targetCtx.fillStyle = isDark ? '#141812' : '#FBF9F5';
+    targetCtx.fillRect(0, 0, w, h);
+
+    // Subtle decorative frame
+    targetCtx.strokeStyle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(74,82,64,0.16)';
+    targetCtx.lineWidth = 2;
+    targetCtx.strokeRect(36, 36, w - 72, h - 72);
+
+    const badge = slideEl ? slideEl.querySelector('.slide-badge') : null;
+    const h1 = slideEl ? slideEl.querySelector('h1') : null;
+    const h2 = slideEl ? slideEl.querySelector('h2') : null;
+    const h3 = slideEl ? slideEl.querySelector('h3') : null;
+    const paragraphs = slideEl ? Array.from(slideEl.querySelectorAll('p, li')) : [];
+
+    let cursorY = 120;
+    targetCtx.textAlign = 'center';
+
+    if (badge && badge.textContent.trim()) {
+      targetCtx.fillStyle = isDark ? '#38bdf8' : '#4A5240';
+      targetCtx.font = '700 22px system-ui, -apple-system, sans-serif';
+      targetCtx.fillText(badge.textContent.trim(), w / 2, cursorY);
+      cursorY += 56;
+    }
+
+    const headingText = (h1 && h1.textContent.trim()) || (h2 && h2.textContent.trim()) || `Slide ${slideIndex + 1}`;
+    targetCtx.fillStyle = isDark ? '#f4f1ea' : '#272C21';
+    targetCtx.font = '800 54px system-ui, -apple-system, sans-serif';
+    cursorY = wrapCanvasText(targetCtx, headingText, w / 2, cursorY, w - 220, 66, 3);
+    cursorY += 16;
+
+    if (h3 && h3.textContent.trim()) {
+      targetCtx.fillStyle = isDark ? '#cbd5e1' : '#6B7462';
+      targetCtx.font = '600 30px system-ui, -apple-system, sans-serif';
+      cursorY = wrapCanvasText(targetCtx, h3.textContent.trim(), w / 2, cursorY, w - 260, 42, 3);
+      cursorY += 20;
+    }
+
+    targetCtx.fillStyle = isDark ? '#e2e8f0' : '#3a4133';
+    targetCtx.font = '500 26px system-ui, -apple-system, sans-serif';
+    for (const p of paragraphs.slice(0, 8)) {
+      const txt = p.textContent.trim();
+      if (!txt) continue;
+      if (cursorY > h - 110) break;
+      cursorY = wrapCanvasText(targetCtx, txt, w / 2, cursorY, w - 260, 36, 3);
+      cursorY += 10;
+    }
+
+    targetCtx.fillStyle = isDark ? 'rgba(255,255,255,0.45)' : 'rgba(74,82,64,0.55)';
+    targetCtx.font = '600 18px system-ui, -apple-system, sans-serif';
+    targetCtx.textAlign = 'right';
+    targetCtx.fillText(`VirtualClicker • Slide ${slideIndex + 1} / ${totalSlides}`, w - 56, h - 54);
+    targetCtx.restore();
+  }
+
+  async function fetchMergedAnnotationsFromServer() {
+    const merged = { ...annotationsBySlide };
+    const targetId = campusRoomIdParam || roomCode;
+    if (!targetId || !authToken) return merged;
+    try {
+      const resp = await fetch(`/api/rooms/${encodeURIComponent(targetId)}/export-annotated`, {
+        headers: { Authorization: `Bearer ${authToken}` }
+      });
+      if (!resp.ok) return merged;
+      const json = await resp.json();
+      if (json && json.success && json.data && json.data.annotationsBySlide) {
+        for (const [k, strokes] of Object.entries(json.data.annotationsBySlide)) {
+          if (!merged[k] || merged[k].length === 0) {
+            merged[k] = strokes;
+          }
+        }
+      }
+    } catch (e) {}
+    return merged;
+  }
+
+  async function renderHostSlideWithAnnotations(slideIdx, mergedAnnotations, outW = 1600) {
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const aspect = Math.max(1.2, Math.min(2.2, vw / vh));
+    const outH = Math.round(outW / aspect);
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = outW;
+    offscreen.height = outH;
+    const octx = offscreen.getContext('2d');
+
+    if (presentationMode === 'pdf' && pdfDoc) {
+      octx.fillStyle = '#FBF9F5';
+      octx.fillRect(0, 0, outW, outH);
+      const pageNum = Math.max(1, Math.min(pdfDoc.numPages, slideIdx + 1));
+      const page = await pdfDoc.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const fitScale = Math.min((outW * 0.94) / baseVp.width, (outH * 0.94) / baseVp.height);
+      const vp = page.getViewport({ scale: Math.max(1, fitScale) });
+      const tmp = document.createElement('canvas');
+      tmp.width = Math.round(vp.width);
+      tmp.height = Math.round(vp.height);
+      await page.render({ canvasContext: tmp.getContext('2d'), viewport: vp }).promise;
+      octx.drawImage(tmp, (outW - tmp.width) / 2, (outH - tmp.height) / 2, tmp.width, tmp.height);
+    } else if ((presentationMode === 'default' || presentationMode === 'pptx') && slidesDeck) {
+      const slideEl = slidesDeck.querySelectorAll('.slide')[slideIdx] || null;
+      drawSlideDomToCanvas(octx, outW, outH, slideEl, slideIdx, presentationMode === 'pptx');
+    } else if (presentationMode === 'docx' && docxWrapper) {
+      drawSlideDomToCanvas(octx, outW, outH, docxWrapper, slideIdx, false);
+    } else if (presentationMode === 'xlsx' && xlsxTableWrapper) {
+      drawSlideDomToCanvas(octx, outW, outH, xlsxTableWrapper, slideIdx, false);
+    } else {
+      drawSlideDomToCanvas(octx, outW, outH, null, slideIdx, false);
+    }
+
+    const slideKey = `${presentationMode}:${slideIdx}`;
+    const strokes = (mergedAnnotations && (mergedAnnotations[slideKey] || mergedAnnotations[String(slideIdx)])) || [];
+    if (strokes.length > 0) {
+      drawSmoothStrokes(octx, outW, outH, strokes);
+    }
+
+    return offscreen;
+  }
+
+  async function exportActiveSlidePng() {
+    try {
+      showToast('🖼️ Merender slide & anotasi menjadi PNG...');
+      const merged = await fetchMergedAnnotationsFromServer();
+      const offscreen = await renderHostSlideWithAnnotations(currentSlideIndex, merged, 1920);
+      const dataUrl = offscreen.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `VirtualClicker-${roomCode || 'Host'}-Slide-${currentSlideIndex + 1}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      showToast(`✅ Slide ${currentSlideIndex + 1} berhasil diexport ke PNG!`);
+    } catch (err) {
+      console.error('Export PNG failed:', err);
+      showToast('❌ Gagal mengekspor slide ke PNG.');
+    }
+  }
+
+  async function exportMultiSlidePdf() {
+    const printSheet = document.getElementById('host-print-export-sheet');
+    if (!printSheet) return;
+    try {
+      const count = Math.max(1, totalSlides || (pdfDoc ? pdfDoc.numPages : 1));
+      showToast(`📄 Menyiapkan ${count} slide untuk Export PDF...`);
+      const merged = await fetchMergedAnnotationsFromServer();
+      printSheet.innerHTML = '';
+
+      for (let i = 0; i < count; i++) {
+        const offscreen = await renderHostSlideWithAnnotations(i, merged, 1600);
+        const pageDiv = document.createElement('div');
+        pageDiv.className = 'host-print-slide-page';
+        const img = document.createElement('img');
+        img.src = offscreen.toDataURL('image/jpeg', 0.92);
+        img.alt = `Slide ${i + 1}`;
+        pageDiv.appendChild(img);
+        printSheet.appendChild(pageDiv);
+      }
+
+      const cleanup = () => {
+        printSheet.innerHTML = '';
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      setTimeout(() => window.print(), 120);
+    } catch (err) {
+      console.error('Export PDF failed:', err);
+      showToast('❌ Gagal menyiapkan cetak PDF multi-slide.');
+    }
+  }
+
+  initHostExportControls();
+
+  // ==========================================
+  // LIVE SUBTITLE (WEB SPEECH API: id-ID / en-US)
+  // ==========================================
+  const btnToggleSubtitle = document.getElementById('btn-toggle-subtitle');
+  const subtitleOverlayBar = document.getElementById('subtitle-overlay-bar');
+  const subtitleStatusLabel = document.getElementById('subtitle-status-label');
+  const subtitleTextEl = document.getElementById('subtitle-text');
+  const btnSubtitleLang = document.getElementById('btn-subtitle-lang');
+  const btnSubtitleClose = document.getElementById('btn-subtitle-close');
+  const subtitleSizeBtns = document.querySelectorAll('.subtitle-size-btn[data-sub-size]');
+
+  let isSubtitleEnabled = false;
+  let subtitleLang = localStorage.getItem('vc_subtitle_lang') === 'en-US' ? 'en-US' : 'id-ID';
+  let subtitleSize = ['sm', 'md', 'lg'].includes(localStorage.getItem('vc_subtitle_size'))
+    ? localStorage.getItem('vc_subtitle_size')
+    : 'md';
+  let speechRecognition = null;
+  let subtitleFinalBuffer = '';
+  let subtitleRestartTimer = null;
+
+  function applySubtitleSize(size) {
+    const clean = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
+    subtitleSize = clean;
+    try { localStorage.setItem('vc_subtitle_size', clean); } catch (e) {}
+    if (subtitleOverlayBar) {
+      subtitleOverlayBar.setAttribute('data-size', clean);
+    }
+    subtitleSizeBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.subSize === clean);
+    });
+  }
+
+  function trimToTrailingSubtitleWindow(text, maxChars = 175) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxChars) return clean;
+    const sliced = clean.slice(-maxChars);
+    const firstSpace = sliced.indexOf(' ');
+    return firstSpace > 0 ? sliced.slice(firstSpace + 1) : sliced;
+  }
+
+  function stopSpeechRecognitionInstance() {
+    clearTimeout(subtitleRestartTimer);
+    subtitleRestartTimer = null;
+    if (speechRecognition) {
+      const rec = speechRecognition;
+      speechRecognition = null;
+      try { rec.onend = null; } catch (e) {}
+      try { rec.onerror = null; } catch (e) {}
+      try { rec.onresult = null; } catch (e) {}
+      try { rec.stop(); } catch (e) {}
+    }
+  }
+
+  function startSpeechRecognition() {
+    stopSpeechRecognitionInstance();
+    const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionCtor) {
+      if (subtitleOverlayBar) {
+        subtitleOverlayBar.classList.remove('hidden', 'is-listening', 'is-error');
+        subtitleOverlayBar.classList.add('is-unsupported');
+      }
+      if (subtitleStatusLabel) subtitleStatusLabel.textContent = 'Web Speech Tidak Didukung';
+      if (subtitleTextEl) {
+        subtitleTextEl.textContent = 'Browser ini belum mendukung Web Speech API (SpeechRecognition). Gunakan Chrome atau Edge terbaru untuk mengaktifkan Live Subtitle.';
+      }
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = subtitleLang;
+      speechRecognition = recognition;
+
+      if (subtitleOverlayBar) {
+        subtitleOverlayBar.classList.remove('hidden', 'is-unsupported', 'is-error');
+        subtitleOverlayBar.classList.add('is-listening');
+      }
+      if (subtitleStatusLabel) subtitleStatusLabel.textContent = `Live • ${subtitleLang}`;
+      if (subtitleTextEl && !subtitleFinalBuffer) {
+        subtitleTextEl.textContent = subtitleLang === 'en-US'
+          ? 'Listening for speaker audio...'
+          : 'Mendengarkan suara pembicara...';
+      }
+
+      recognition.onstart = () => {
+        if (!isSubtitleEnabled || speechRecognition !== recognition) return;
+        if (subtitleOverlayBar) {
+          subtitleOverlayBar.classList.remove('is-error', 'is-unsupported');
+          subtitleOverlayBar.classList.add('is-listening');
+        }
+        if (subtitleStatusLabel) subtitleStatusLabel.textContent = `Live • ${subtitleLang}`;
+      };
+
+      recognition.onresult = (event) => {
+        if (!isSubtitleEnabled || speechRecognition !== recognition) return;
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = (event.results[i][0] && event.results[i][0].transcript) || '';
+          if (event.results[i].isFinal) {
+            subtitleFinalBuffer = trimToTrailingSubtitleWindow(`${subtitleFinalBuffer} ${transcript}`, 240);
+          } else {
+            interim += ` ${transcript}`;
+          }
+        }
+        const combined = trimToTrailingSubtitleWindow(`${subtitleFinalBuffer} ${interim}`, 175);
+        if (combined && subtitleTextEl) {
+          subtitleTextEl.textContent = combined;
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (speechRecognition !== recognition) return;
+        const errCode = event && event.error;
+        if (errCode === 'no-speech' || errCode === 'aborted') return;
+
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          isSubtitleEnabled = false;
+          stopSpeechRecognitionInstance();
+          if (btnToggleSubtitle) btnToggleSubtitle.classList.remove('active');
+          if (subtitleOverlayBar) {
+            subtitleOverlayBar.classList.remove('is-listening');
+            subtitleOverlayBar.classList.add('is-error');
+          }
+          if (subtitleStatusLabel) subtitleStatusLabel.textContent = 'Izin Mikrofon Ditolak';
+          if (subtitleTextEl) {
+            subtitleTextEl.textContent = 'Akses mikrofon ditolak oleh browser. Izinkan mikrofon lalu nyalakan ulang Live Subtitle.';
+          }
+        } else if (errCode === 'audio-capture') {
+          if (subtitleOverlayBar) {
+            subtitleOverlayBar.classList.remove('is-listening');
+            subtitleOverlayBar.classList.add('is-error');
+          }
+          if (subtitleStatusLabel) subtitleStatusLabel.textContent = 'Mikrofon Tidak Terdeteksi';
+          if (subtitleTextEl) {
+            subtitleTextEl.textContent = 'Mikrofon tidak ditemukan atau sedang digunakan aplikasi lain.';
+          }
+        }
+      };
+
+      recognition.onend = () => {
+        if (speechRecognition !== recognition) return;
+        speechRecognition = null;
+        if (isSubtitleEnabled) {
+          clearTimeout(subtitleRestartTimer);
+          subtitleRestartTimer = setTimeout(() => {
+            if (isSubtitleEnabled) startSpeechRecognition();
+          }, 250);
+        }
+      };
+
+      recognition.start();
+    } catch (err) {
+      if (subtitleOverlayBar) {
+        subtitleOverlayBar.classList.remove('hidden', 'is-listening');
+        subtitleOverlayBar.classList.add('is-error');
+      }
+      if (subtitleStatusLabel) subtitleStatusLabel.textContent = 'Gagal Memulai Subtitle';
+      if (subtitleTextEl) {
+        subtitleTextEl.textContent = 'Tidak dapat memulai pengenalan suara pada sesi ini.';
+      }
+    }
+  }
+
+  function setSubtitleLanguage(lang, restartIfActive = true) {
+    subtitleLang = lang === 'en-US' ? 'en-US' : 'id-ID';
+    try { localStorage.setItem('vc_subtitle_lang', subtitleLang); } catch (e) {}
+    if (btnSubtitleLang) {
+      btnSubtitleLang.textContent = subtitleLang === 'en-US' ? '🇺🇸 en-US' : '🇮🇩 id-ID';
+    }
+    if (isSubtitleEnabled && restartIfActive) {
+      subtitleFinalBuffer = '';
+      startSpeechRecognition();
+    }
+  }
+
+  function setSubtitleEnabled(enabled) {
+    isSubtitleEnabled = Boolean(enabled);
+    if (btnToggleSubtitle) {
+      btnToggleSubtitle.classList.toggle('active', isSubtitleEnabled);
+    }
+
+    if (isSubtitleEnabled) {
+      subtitleFinalBuffer = '';
+      startSpeechRecognition();
+      showToast(`🎙️ Live Subtitle Aktif (${subtitleLang})`);
+    } else {
+      stopSpeechRecognitionInstance();
+      if (subtitleOverlayBar) {
+        subtitleOverlayBar.classList.add('hidden');
+        subtitleOverlayBar.classList.remove('is-listening', 'is-error', 'is-unsupported');
+      }
+      showToast('🎙️ Live Subtitle Dimatikan');
+    }
+  }
+
+  applySubtitleSize(subtitleSize);
+  setSubtitleLanguage(subtitleLang, false);
+
+  if (btnToggleSubtitle) {
+    btnToggleSubtitle.addEventListener('click', () => {
+      setSubtitleEnabled(!isSubtitleEnabled);
+    });
+  }
+
+  if (btnSubtitleClose) {
+    btnSubtitleClose.addEventListener('click', () => {
+      setSubtitleEnabled(false);
+    });
+  }
+
+  if (btnSubtitleLang) {
+    btnSubtitleLang.addEventListener('click', () => {
+      setSubtitleLanguage(subtitleLang === 'id-ID' ? 'en-US' : 'id-ID', true);
+    });
+  }
+
+  subtitleSizeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      applySubtitleSize(btn.dataset.subSize);
+    });
+  });
 
   // 1. Jika URL berasal dari Scan QR atau parameter controller, langsung ke Remote HP!
   if (roomParam || tokenParam || roleParam === 'controller') {

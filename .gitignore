@@ -17,4 +17,12 @@ desktop.ini
 # Local Database & Activity Logs
 activity_logs.json
 assignments.json
+attendance.json
+quizzes.json
+rooms.json
+room_annotations.json
+certificates.json
+access_codes.json
+users.json
+node_modules.zip
 uploads/
