@@ -3,6 +3,9 @@ const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+if (!globalThis.crypto && crypto.webcrypto) {
+  globalThis.crypto = crypto.webcrypto;
+}
 const bcrypt = require('bcryptjs');
 
 const USERS_FILE = path.join(__dirname, 'users.json');
