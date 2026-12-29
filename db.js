@@ -82,6 +82,7 @@ const UserSchema = new mongoose.Schema({
   hash: { type: String, default: null },         // legacy PBKDF2 fallback
   role: { type: String, enum: ['admin', 'dosen', 'mahasiswa', 'student'], default: 'mahasiswa' },
   classCode: { type: String, default: null },
+  avatarUrl: { type: String, default: null },
   isActive: { type: Boolean, default: true },
   createdAt: { type: Date, default: Date.now },
   lastLogin: { type: Date, default: Date.now }
@@ -311,6 +312,7 @@ function formatUserObject(raw, fallbackKey = '') {
     hash: raw.hash || null,
     role: normalizeRole(raw.role),
     classCode: raw.classCode || null,
+    avatarUrl: raw.avatarUrl || null,
     isActive: raw.isActive !== false,
     createdAt: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : (raw.createdAt || new Date().toISOString()),
     lastLogin: raw.lastLogin instanceof Date ? raw.lastLogin.toISOString() : (raw.lastLogin || null)
@@ -699,6 +701,9 @@ async function updateUserAccount(identifier, updates = {}) {
   }
   if (updates.classCode !== undefined) {
     setFields.classCode = updates.classCode ? String(updates.classCode).toUpperCase().trim() : null;
+  }
+  if (updates.avatarUrl !== undefined) {
+    setFields.avatarUrl = updates.avatarUrl ? String(updates.avatarUrl) : null;
   }
 
   if (dbState.mode === 'mongodb' && dbState.isConnected) {

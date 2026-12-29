@@ -53,7 +53,10 @@ async function verifyToken(req, res, next) {
       email: user.email || null,
       nimOrNidn: user.nimOrNidn || null,
       role: user.usernameKey === 'admin' ? 'admin' : db.normalizeRole(user.role),
-      classCode: user.classCode || null
+      classCode: user.classCode || null,
+      avatarUrl: user.avatarUrl || null,
+      createdAt: user.createdAt || null,
+      lastLogin: user.lastLogin || null
     };
 
     next();

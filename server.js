@@ -81,7 +81,7 @@ function getLocalIpAddress() {
 const localIp = getLocalIpAddress();
 
 // Middleware
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Cloud Healthcheck Endpoint
@@ -505,12 +505,481 @@ app.get('/api/auth/me', verifyToken, (req, res) => {
   });
 });
 
+// 3B. Perbarui Profil & Foto Profil Mandiri
+app.patch('/api/auth/profile', verifyToken, async (req, res) => {
+  try {
+    const result = await auth.updateSelfProfile(req.user.username, req.body || {});
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    console.error('[PROFILE UPDATE ERROR]', err);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui profil akun.' });
+  }
+});
+
+// 3C. Ubah Kata Sandi Mandiri (Wajib Verifikasi Kata Sandi Lama)
+app.post('/api/auth/change-password', verifyToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    const result = await auth.changeOwnPassword(req.user.username, currentPassword, newPassword);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    console.error('[CHANGE PASSWORD ERROR]', err);
+    res.status(500).json({ success: false, message: 'Gagal mengubah kata sandi.' });
+  }
+});
+
 // 4. Logout
 app.post('/api/auth/logout', (req, res) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '');
   auth.logoutUser(token);
   res.json({ success: true, message: 'Logout berhasil.' });
+});
+
+// ==========================================
+// AI ASSISTANT & CONTEXTUAL CHATBOT ENGINE (/api/ai/chat)
+// ==========================================
+const AI_KNOWLEDGE_MODULES = [
+  {
+    id: 'qr_pairing',
+    title: 'Scan QR & Masuk Room Presentasi',
+    keywords: ['qr', 'scan', 'barcode', 'kamera', 'camera', 'pairing', 'room', 'kode ruangan', 'hubung', 'konek', 'remote', 'mulai presentasi'],
+    summary: 'Fitur Scan QR menghubungkan HP sebagai remote presenter ke layar laptop secara instan dan terkunci aman.',
+    howTo: [
+      'Buka Layar Host di laptop (`index.html?role=host`) agar muncul QR Code & kode room 4 karakter.',
+      'Di HP, masuk ke menu **Mulai Presentasi**, lalu arahkan kamera ke QR Code di layar laptop.',
+      'Alternatif jika kamera diblokir di HTTP lokal: pilih **Scan dari Foto / Galeri** atau ketik kode ruangan secara manual.'
+    ],
+    troubleshoot: 'Jika kamera tidak terbuka saat mengakses IP lokal (`http://192.168.x.x`), itu pembatasan keamanan browser untuk non-HTTPS. Gunakan alamat HTTPS online, tunnel HTTPS, tombol **Scan dari Foto / Galeri**, atau input kode room manual.',
+    links: [{ label: '📷 Buka Scan QR', page: 'mobile.html', view: 'scan' }]
+  },
+  {
+    id: 'pointer_mirror',
+    title: 'Air Pointer (Gyroscope), Virtual Trackpad & Live Slide Mirror',
+    keywords: ['pointer', 'laser', 'gyro', 'gyroscope', 'sensor', 'trackpad', 'mirror', 'zoom', 'pan', 'geser', 'sentuh', 'spotlight', 'ping', 'blank', 'layar gelap', 'sensitivitas', 'recenter'],
+    summary: 'HP bekerja sebagai laser pointer udara (Gyroscope) maupun trackpad langsung di atas tampilan slide proyektor.',
+    howTo: [
+      'Gunakan tab **Air Pointer (Gyro)** lalu tahan tombol bidik (atau aktifkan Lock Mode) dan arahkan ujung atas HP ke layar. Tekan **Recenter** jika titik tengah bergeser.',
+      'Pindah ke tab **Layar Slide & Coret** untuk melihat mirror slide asli dari laptop di layar HP.',
+      'Gunakan tombol `−`, `1x`, `+` atau pinch 2 jari untuk zoom **1x–4x**, dan mode **Geser/Zoom** untuk memfokuskan area slide sebelum mengarahkan laser.'
+    ],
+    troubleshoot: 'Jika sensor Gyroscope tidak bergerak di iPhone/Safari atau Android pada HTTP lokal, browser mewajibkan HTTPS untuk `DeviceOrientationEvent`. Solusinya: akses via link HTTPS online atau langsung pakai tab **Layar Slide & Coret** (Sentuh Langsung / Trackpad) yang bekerja 100% di HTTP maupun HTTPS.',
+    links: [{ label: '🎛️ Buka Remote Controller', page: 'controller.html' }]
+  },
+  {
+    id: 'annotations_export',
+    title: 'Anotasi Pena/Stabilo & Export PNG/PDF',
+    keywords: ['anotasi', 'coret', 'gambar', 'pena', 'stabilo', 'undo', 'hapus coretan', 'export', 'png', 'pdf', 'cetak', 'simpan slide'],
+    summary: 'Coretan digital Pena & Stabilo tersinkron real-time per slide antara HP dan proyektor, tersimpan persisten di server, serta bisa diekspor menjadi PNG maupun PDF.',
+    howTo: [
+      'Pilih alat **Pena** atau **Stabilo** dan warna tinta di bilah anotasi controller HP (atau tekan tombol `A` di layar Host laptop).',
+      'Saat HP sedang di-zoom 1x–4x, koordinat coretan tetap dihitung presisi agar sesuai posisi asli pada layar proyektor.',
+      'Untuk menyimpan hasil presentasi: klik tombol **Export PNG** (1 slide aktif + coretan) atau **Export PDF** (semua slide beranotasi siap cetak).'
+    ],
+    troubleshoot: 'Coretan otomatis tersimpan per `slideKey` ke penyimpanan persisten server (`room_annotations.json` / MongoDB), sehingga tidak hilang meskipun room ditutup atau dibuka ulang.',
+    links: []
+  },
+  {
+    id: 'notes_timer',
+    title: 'Speaker Notes Privat & Timer Segmen',
+    keywords: ['notes', 'catatan', 'speaker', 'pembicara', 'privat', 'rahasia', 'timer', 'durasi', 'menit', 'waktu', 'overtime'],
+    summary: 'Speaker Notes memungkinkan pembicara menulis catatan khusus per slide langsung di HP (tersimpan otomatis tiap 400ms) tanpa pernah tampil di proyektor, ditemani Timer Segmen.',
+    howTo: [
+      'Buka panel **Catatan Slide** di bawah area kontrol controller HP dan ketik poin presentasi Anda; catatan tersimpan otomatis setiap berganti slide.',
+      'Pada **Timer Segmen**, atur target menit (1–180 menit atau preset 5m/10m/15m) lalu tekan **Mulai**.',
+      'Timer memberi warna peringatan saat sisa waktu `< 2 menit` dan menghitung waktu lebih (`+MM:SS`) jika melewati batas.'
+    ],
+    troubleshoot: 'Server menyaring payload catatan pembicara agar hanya dikirim ke socket controller HP pemilik sesi, jadi audiens di layar proyektor tidak akan pernah melihat catatan Anda.',
+    links: []
+  },
+  {
+    id: 'subtitle_speech',
+    title: 'Live Subtitle Otomatis (Web Speech API)',
+    keywords: ['subtitle', 'teks', 'suara', 'mic', 'mikrofon', 'speech', 'id-id', 'en-us', 'bahasa', 'caption'],
+    summary: 'Menampilkan transkrip ucapan pembicara secara langsung di bagian bawah layar proyektor (maksimal 2 baris kontras tinggi) menggunakan Web Speech API browser.',
+    howTo: [
+      'Klik tombol **Subtitle** di layar Host (`index.html`) atau ketuk tombol **🎙️ Subtitle** dari controller HP.',
+      'Izinkan akses mikrofon saat browser meminta izin.',
+      'Ganti bahasa antara **id-ID** (Indonesia) dan **en-US** (Inggris), serta atur ukuran teks `A-` / `A` / `A+` langsung di bar subtitle.'
+    ],
+    troubleshoot: 'Web Speech API (`SpeechRecognition`) didukung penuh di Google Chrome dan Microsoft Edge terbaru. Jika muncul pesan tidak didukung atau izin mikrofon ditolak, periksa izin situs browser atau beralih ke Chrome/Edge.',
+    links: []
+  },
+  {
+    id: 'files_upload',
+    title: 'Upload Berkas, Multi-Format Viewer & Google Slides',
+    keywords: ['upload', 'unggah', 'berkas', 'file', 'tugas', 'materi', 'pptx', 'powerpoint', 'docx', 'word', 'xlsx', 'excel', 'google slides', 'penyimpanan', 'hapus file', '3 hari'],
+    summary: 'Mendukung PDF, PPTX, DOCX, XLSX (maks 60MB per file) serta Google Slides embed. File pribadi tersimpan di server selama 3 hari (72 jam) dan dapat dipanggil langsung dari HP.',
+    howTo: [
+      'Buka menu **Upload Berkas** di Mobile Portal untuk mengunggah PDF, PPTX, Word, atau Excel langsung dari HP atau laptop.',
+      'Saat presentasi berlangsung, ketuk tombol **📁 File** di controller HP lalu pilih **Buka File di Website** (untuk menampilkan file terunggah) atau **Buka File di Laptop**.',
+      'Untuk Google Slides, klik tombol **Google Slides** di layar Host dan tempelkan tautan *Publikasikan ke web*.'
+    ],
+    troubleshoot: 'Mengapa file terhapus setelah 3 hari? Berkas tugas pribadi memiliki masa simpan otomatis 72 jam (`auto-cleanup`) untuk menjaga kapasitas penyimpanan server tetap ringan.',
+    links: [{ label: '📤 Buka Upload Berkas', page: 'mobile.html', view: 'files' }]
+  },
+  {
+    id: 'profile_account',
+    title: 'Profil Akun, Foto Profil & Lupa Kata Sandi',
+    keywords: ['profil', 'profile', 'avatar', 'foto', 'gambar', 'email', 'password', 'kata sandi', 'sandi', 'lupa', 'otp', 'reset', 'daftar', 'register', 'login', 'akun', '405'],
+    summary: 'Di menu Profil Saya, pengguna dapat melihat detail akun, tanggal dibuat, mengganti foto profil, mengubah email/nama/NIM-NIDN, dan memperbarui kata sandi.',
+    howTo: [
+      'Ketuk kartu profil atau tombol persegi **Profil Saya** untuk melihat username, role, kode kelas, waktu akun dibuat, dan login terakhir.',
+      'Ketuk **📷 Ganti Foto Profil** untuk memilih gambar dari galeri/kamera (otomatis dipotong rapi 256×256 piksel).',
+      'Jika lupa sandi sebelum login, klik **Lupa kata sandi?**, masukkan email terdaftar, lalu verifikasi kode OTP 6 digit.'
+    ],
+    troubleshoot: 'Jika pendaftaran ditolak, pastikan memasukkan **Kode Akses** yang masih memiliki kuota dari Admin/Dosen. Jika muncul error HTTP 405 saat login, pastikan membuka website melalui server Node.js (`http://localhost:3000` atau domain HTTPS online), bukan dari Live Server statis port 5500.',
+    links: [{ label: '👤 Buka Profil Saya', page: 'mobile.html', view: 'profile' }]
+  },
+  {
+    id: 'role_admin',
+    title: 'Hak Akses & Menu Role ADMIN',
+    keywords: ['admin', 'superuser', 'monitor room', 'observer', 'kode akses', 'kuota', 'log aktivitas', 'kelola user', 'reset password', 'hapus user', 'panel admin'],
+    summary: 'ADMIN (Tingkat 1 - Superuser) mengawasi seluruh sistem, mengelola user & kode kelas berkuota, memantau room secara real-time, serta mengakses semua berkas.',
+    howTo: [
+      '**Kode Akses:** Buat kode kelas baru dengan kuota tertentu (misal 32 mahasiswa) sebagai syarat registrasi akun peserta.',
+      '**Monitor Room & Observer:** Lihat semua room kelas aktif, masuk sebagai observer dengan **Admin Crown Pointer**, atau tutup room paksa bila diperlukan.',
+      '**Panel Admin (`admin.html`):** Buat/edit/hapus akun, reset kata sandi pengguna dengan enkripsi Bcrypt, pantau Log Aktivitas, dan kelola semua berkas.'
+    ],
+    troubleshoot: 'Hanya akun dengan role `ADMIN` yang dapat membuka `admin.html` dan endpoint `/api/admin/*`.',
+    links: [{ label: '👑 Buka Panel Admin', page: 'admin.html' }]
+  },
+  {
+    id: 'role_dosen',
+    title: 'Hak Akses & Menu Role DOSEN',
+    keywords: ['dosen', 'pengajar', 'buat room', 'buat kelas', 'kuis', 'quiz', 'polling', 'q&a', 'pertanyaan', 'absensi', 'kehadiran', 'rekap', 'csv', 'analitik', 'izin unduh'],
+    summary: 'DOSEN (Tingkat 2 - Pengelola Kelas & Presenter) membuat room kelas, mengendalikan slide real-time untuk mahasiswa, mengadakan kuis live, dan mengunduh rekap/analitik.',
+    howTo: [
+      'Pilih **Buat Room Kelas** untuk mendapatkan kode akses unik 6 karakter + QR Code kelas.',
+      'Di **Portal Kampus (`campus.html`)**, unggah materi, atur izin unduh mahasiswa, lalu kendalikan Next/Prev/Jump slide agar layar semua mahasiswa berpindah sinkron.',
+      'Gunakan fitur **Kuis Live**, moderasi **Tanya Jawab (Q&A)**, **Export Rekap CSV**, dan **Analitik Durasi Slide**.'
+    ],
+    troubleshoot: 'Demi keamanan anti-IDOR, setiap Dosen hanya dapat melihat, mengontrol, dan mengekspor data dari room miliknya sendiri.',
+    links: [{ label: '🎓 Buka Portal Kampus', page: 'campus.html' }]
+  },
+  {
+    id: 'role_mahasiswa',
+    title: 'Hak Akses & Menu Role MAHASISWA',
+    keywords: ['mahasiswa', 'siswa', 'peserta', 'gabung kelas', 'join', 'kode kelas', 'kumpul tugas', 'jawab kuis', 'tanya dosen', 'sertifikat', 'certificate', 'verifikasi qr'],
+    summary: 'MAHASISWA (Tingkat 3 - Peserta Kelas) bergabung ke room dengan kode akses Dosen, mengikuti slide sinkron, menjawab kuis, mengumpulkan tugas, dan mengunduh sertifikat digital.',
+    howTo: [
+      'Buka **Gabung Kelas** lalu masukkan kode akses 6 karakter (atau scan QR kelas dari Dosen) — kehadiran Anda langsung tercatat otomatis.',
+      'Slide materi di layar Anda akan berpindah mengikuti kendali Dosen; Anda dapat mengunduh materi jika diizinkan oleh Dosen.',
+      'Anda bisa menjawab kuis live, mengirim pertanyaan ke Dosen, mengumpulkan berkas tugas, serta mencetak **Sertifikat Digital** lengkap dengan QR verifikasi.'
+    ],
+    troubleshoot: 'Jika tombol unduh materi terkunci (`🚫`), berarti Dosen belum mengaktifkan izin unduh mahasiswa pada berkas tersebut.',
+    links: [{ label: '📚 Buka Portal Kelas', page: 'campus.html' }]
+  }
+];
+
+function getContextualPageSummary(currentPage, currentMenu) {
+  const page = String(currentPage || '').toLowerCase();
+  const menu = String(currentMenu || '').toLowerCase();
+
+  if (page.includes('controller')) {
+    return 'Saat ini Anda berada di **Controller Presentasi HP**, yaitu pusat kendali real-time untuk menggeser slide, mengarahkan laser (Gyroscope / Sentuh Langsung + Zoom 1x–4x), mencoret Pena/Stabilo, menulis Catatan Pembicara privat, mengatur Timer, dan menyalakan Live Subtitle.';
+  }
+  if (page.includes('campus')) {
+    return 'Saat ini Anda berada di **Portal Kampus RBAC**, tempat Dosen mengelola room kelas, slide sinkron, kuis live, Q&A, absensi, analitik & rekap CSV; sedangkan Mahasiswa mengikuti kelas, menjawab kuis, kumpul tugas, dan mencetak sertifikat.';
+  }
+  if (page.includes('admin')) {
+    return 'Saat ini Anda berada di **Panel Kontrol Admin**, tempat Superuser mengelola akun pengguna (reset sandi Bcrypt), membuat kode akses kelas berkuota, memantau room aktif (Live Spectator/Observer), dan memeriksa log aktivitas.';
+  }
+  if (page.includes('index') || page === '/' || menu.includes('host')) {
+    return 'Saat ini Anda berada di **Layar Proyektor Host**, tampilan presentasi utama di laptop yang menampilkan slide (PDF/PPTX/DOCX/XLSX/Google Slides), QR pairing anti-hijack, anotasi real-time, Live Subtitle, serta Export PNG/PDF.';
+  }
+  if (menu.includes('profile')) {
+    return 'Anda sedang membuka menu **Profil Saya** untuk melihat informasi akun, waktu pembuatan, mengganti foto profil, mengubah email/nama/NIM-NIDN, dan memperbarui kata sandi.';
+  }
+  if (menu.includes('files')) {
+    return 'Anda sedang membuka menu **Upload Berkas** untuk mengunggah file PDF/PPTX/DOCX/XLSX (maks 60MB, tersimpan 3 hari) agar bisa dibuka langsung saat presentasi.';
+  }
+  if (menu.includes('scan')) {
+    return 'Anda sedang membuka menu **Mulai Presentasi (Scan QR)** untuk menghubungkan HP Anda ke layar presentasi laptop lewat kamera QR, foto galeri, atau kode room manual.';
+  }
+  if (menu.includes('admin-rooms')) {
+    return 'Anda sedang melihat menu **Monitor Room** khusus Admin untuk memantau daftar room kampus dan masuk sebagai observer.';
+  }
+  if (menu.includes('admin-codes')) {
+    return 'Anda sedang melihat menu **Kode Akses** khusus Admin untuk membuat dan memantau kuota kode pendaftaran kelas.';
+  }
+  if (menu.includes('admin-logs')) {
+    return 'Anda sedang melihat menu **Log Aktivitas** khusus Admin untuk memeriksa riwayat login, unggah file, dan aktivitas presentasi.';
+  }
+  if (menu.includes('dosen')) {
+    return 'Anda sedang membuka menu **Kelas Dosen** untuk membuat room baru dengan kode akses/QR otomatis dan mengelola materi, kuis, serta kehadiran.';
+  }
+  if (menu.includes('mhs')) {
+    return 'Anda sedang membuka menu **Kelas Mahasiswa** untuk bergabung ke room Dosen memakai kode akses dan mengikuti materi serta kuis live.';
+  }
+  return 'Anda berada di **Beranda Mobile Portal VirtualClicker**. Dari sini Anda dapat memilih tombol persegi **Profil Saya**, **Mulai Presentasi (Scan QR)**, **Upload Berkas**, maupun menu khusus sesuai role akun Anda (`ADMIN`, `DOSEN`, atau `MAHASISWA`).';
+}
+
+function buildLogicalAiReply({ message, currentPage, currentMenu, role, history }) {
+  const rawMsg = String(message || '').trim();
+  const q = rawMsg.toLowerCase();
+  const userRole = String(role || 'guest').toLowerCase();
+  const ctxSummary = getContextualPageSummary(currentPage, currentMenu);
+
+  // 1. Sapaan / perkenalan
+  if (/^(hai|halo|hi|hello|pagi|siang|sore|malam|permisi|tes|test|p)\b[!.? ]*$/i.test(q)) {
+    return {
+      reply: `Halo! Saya **Vee**, asisten AI VirtualClicker.\n\n${ctxSummary}\n\nAnda bebas bertanya apa saja tentang cara menggunakan website ini — misalnya *"Bagaimana cara menghubungkan HP ke laptop?"*, *"Kenapa kamera QR tidak muncul?"*, atau *"Apa saja fitur Dosen dan Mahasiswa?"*.`,
+      suggestions: ['Bagaimana cara mulai presentasi?', 'Jelaskan halaman ini', 'Apa beda Admin, Dosen, Mahasiswa?'],
+      actions: []
+    };
+  }
+
+  // 2. Ucapan terima kasih / penutup
+  if (/^(makasih|terima kasih|thanks|thank you|oke|ok|sip|mantap|paham)\b/i.test(q) && q.length < 35) {
+    return {
+      reply: 'Sama-sama! Jika nanti ada kendala atau ingin bertanya soal fitur lain (seperti Scan QR, anotasi, kuis, atau sertifikat), ketuk ikon saya kapan saja ya. Saya tidak akan mengganggu aktivitas Anda.',
+      suggestions: ['Jelaskan semua fitur web', 'Tips presentasi pakai HP'],
+      actions: []
+    };
+  }
+
+  // 3. Pertanyaan tentang halaman/menu yang sedang dibuka sekarang
+  if (/(halaman ini|menu ini|sedang di mana|fungsi halaman|fungsi menu|lagi buka apa|jelaskan di sini|ini apa)/i.test(q)) {
+    return {
+      reply: `${ctxSummary}\n\nJika ingin tahu tombol atau langkah spesifik di halaman ini, sebutkan saja nama fiturnya dan saya jelaskan langkah demi langkah.`,
+      suggestions: ['Apa yang bisa saya lakukan di sini?', 'Cara mulai presentasi', 'Fitur sesuai akun saya'],
+      actions: []
+    };
+  }
+
+  // 4. Penjelasan lengkap seluruh website
+  if (/(semua fitur|fitur apa saja|jelaskan website|tentang website|cara kerja web|ringkasan|fitur lengkap)/i.test(q)) {
+    return {
+      reply:
+        '**VirtualClicker** adalah sistem kendali presentasi nirkabel & manajemen kelas kampus berbasis web (tanpa install aplikasi). Ringkasan modul utamanya:\n' +
+        '1. **Remote & Scan QR (`mobile.html` → `controller.html`):** Hubungkan HP ke proyektor laptop via QR Code, gerakkan laser dengan **Air Pointer (Gyroscope)** atau **Sentuh Langsung** (support Zoom & Pan 1x–4x).\n' +
+        '2. **Anotasi, Catatan Privat & Subtitle:** Coret Pena/Stabilo sinkron per slide (tersimpan persisten & bisa Export PNG/PDF), tulis **Speaker Notes** privat yang hanya tampil di HP, **Timer Segmen**, dan **Live Subtitle** suara-ke-teks.\n' +
+        '3. **Upload & Multi-Format Viewer:** Unggah PDF, PPTX, DOCX, XLSX (simpan 3 hari) atau tautkan Google Slides dan panggil langsung dari HP.\n' +
+        '4. **Portal Kampus 3 Role (`campus.html` / `admin.html`):** **ADMIN** (kelola user, kode akses kuota, monitor & observer), **DOSEN** (room kelas, kuis live, Q&A, rekap CSV & analitik slide), dan **MAHASISWA** (gabung kode kelas, absen otomatis, tugas, kuis, & sertifikat QR).',
+      suggestions: ['Cara scan QR ke laptop', 'Cara coret & export PDF', 'Menu untuk role saya'],
+      actions: []
+    };
+  }
+
+  // 5. Deteksi intent logis (troubleshoot / howto / comparison / capability / permission)
+  const isTroubleshoot = /(kenapa|mengapa|gagal|error|tidak bisa|tak bisa|nggak bisa|ga bisa|gak bisa|blokir|hilang|susah|macet|405|bug|masalah|kendala)/i.test(q);
+  const isCompare = /(beda|perbedaan|banding|vs|atau|lebih baik|mana yang)/i.test(q);
+  const isHowTo = /(cara|bagaimana|gimana|langkah|tutorial|panduan|step|mulai)/i.test(q);
+
+  // Resolusi konteks lanjutan jika pertanyaan singkat ("kalau gagal gimana?", "terus cara bukanya?")
+  let queryForMatch = q;
+  if (Array.isArray(history) && history.length > 0 && q.split(/\s+/).length <= 7) {
+    const lastTurn = [...history].reverse().find(h => h && h.role === 'user' && h.text && h.text.toLowerCase() !== q);
+    if (lastTurn && /(kalau|jika|terus|lalu|kenapa|gimana|itu|nya|lanjut)/.test(q)) {
+      queryForMatch = `${q} ${String(lastTurn.text).toLowerCase()}`;
+    }
+  }
+
+  // Hitung skor kecocokan modul pengetahuan
+  const scored = AI_KNOWLEDGE_MODULES.map(mod => {
+    let score = 0;
+    for (const kw of mod.keywords) {
+      if (queryForMatch.includes(kw)) {
+        score += kw.includes(' ') ? 4 : 2;
+      }
+      if (q.includes(kw)) {
+        score += kw.includes(' ') ? 5 : 3;
+      }
+    }
+    return { mod, score };
+  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+
+  // Perbandingan khusus Gyro vs Trackpad atau 3 Role
+  if (isCompare && (q.includes('role') || (q.includes('admin') && (q.includes('dosen') || q.includes('mahasiswa'))))) {
+    return {
+      reply:
+        'Perbedaan hak akses 3 role di VirtualClicker:\n' +
+        '• **ADMIN (Tingkat 1):** Mengelola seluruh akun (buat/edit/hapus/reset sandi), membuat Kode Akses kelas berkuota, memantau seluruh room sebagai Observer, dan mengelola semua file.\n' +
+        '• **DOSEN (Tingkat 2):** Membuat room kelas (kode 6 karakter + QR), mengendalikan perpindahan slide ke mahasiswa, membuat Kuis live, memoderasi Q&A, serta melihat Rekap CSV & Analitik slide (terisolasi dari room Dosen lain).\n' +
+        '• **MAHASISWA (Tingkat 3):** Bergabung room dengan kode akses (absen otomatis), mengikuti slide sinkron, mengunduh materi bila diizinkan Dosen, menjawab Kuis, mengirim Q&A, upload tugas, dan mengunduh Sertifikat QR.',
+      suggestions: ['Menu apa saja untuk akun saya?', 'Cara buat atau gabung kelas'],
+      actions: []
+    };
+  }
+
+  if (isCompare && (q.includes('gyro') || q.includes('trackpad') || q.includes('sentuh'))) {
+    return {
+      reply:
+        'Perbedaan 2 mode pointer di Controller HP:\n' +
+        '• **Air Pointer (Gyroscope):** Menggerakkan pointer dengan mengayunkan ujung atas HP di udara layaknya laser presenter fisik. Membutuhkan izin sensor gerak (di iOS/beberapa HP wajib akses HTTPS).\n' +
+        '• **Layar Slide & Coret (Sentuh Langsung / Trackpad):** Menampilkan pratinjau slide asli dari laptop langsung di layar HP. Anda bisa zoom 1x–4x lalu menyentuh tepat pada teks/grafik untuk mengarahkan laser atau mencoret Pena/Stabilo — bekerja di HTTP maupun HTTPS.',
+      suggestions: ['Kenapa gyroscope tidak gerak?', 'Cara zoom slide di HP'],
+      actions: []
+    };
+  }
+
+  // Pertanyaan khusus akun/role user saat ini
+  if (/(role saya|akun saya|menu saya|hak akses saya|saya bisa apa)/i.test(q)) {
+    const roleModuleId = userRole === 'admin' ? 'role_admin' : (userRole === 'dosen' ? 'role_dosen' : 'role_mahasiswa');
+    const mod = AI_KNOWLEDGE_MODULES.find(m => m.id === roleModuleId);
+    if (mod) {
+      return {
+        reply: `Akun Anda saat ini berstatus **${userRole.toUpperCase()}**.\n\n${mod.summary}\n\nYang dapat Anda lakukan:\n${mod.howTo.map(s => `• ${s}`).join('\n')}`,
+        suggestions: ['Bagaimana cara mulai presentasi?', 'Cara upload berkas & ganti foto profil'],
+        actions: mod.links
+      };
+    }
+  }
+
+  if (scored.length > 0) {
+    const topMatches = scored.slice(0, scored.length > 1 && scored[1].score >= 3 ? 2 : 1).map(s => s.mod);
+    const parts = [];
+    const actions = [];
+    const seenLinks = new Set();
+
+    topMatches.forEach(mod => {
+      let block = `**${mod.title}**\n${mod.summary}`;
+      if (isTroubleshoot) {
+        block += `\n\n**Solusi / Penjelasan:** ${mod.troubleshoot}`;
+        if (isHowTo) {
+          block += `\n\n**Langkah penggunaan:**\n${mod.howTo.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}`;
+        }
+      } else {
+        block += `\n\n**Cara menggunakan:**\n${mod.howTo.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}`;
+        if (mod.troubleshoot && topMatches.length === 1) {
+          block += `\n\n💡 *Catatan:* ${mod.troubleshoot}`;
+        }
+      }
+      parts.push(block);
+      (mod.links || []).forEach(lk => {
+        const key = `${lk.page}:${lk.view || ''}`;
+        if (!seenLinks.has(key)) {
+          seenLinks.add(key);
+          actions.push(lk);
+        }
+      });
+    });
+
+    // Penjelasan RBAC logis bila mahasiswa bertanya fitur dosen/admin
+    let roleNote = '';
+    if (userRole === 'mahasiswa' && topMatches.some(m => m.id === 'role_dosen' || m.id === 'role_admin')) {
+      roleNote = '\n\n⚠️ *Info Akun:* Saat ini Anda login sebagai **MAHASISWA**, sehingga menu pembuatan kelas/panel admin khusus untuk Dosen/Admin tidak aktif di akun Anda.';
+    }
+
+    return {
+      reply: parts.join('\n\n---\n\n') + roleNote,
+      suggestions: isTroubleshoot
+        ? ['Jelaskan fitur halaman ini', 'Bagaimana cara pakai Trackpad jika sensor diblokir?']
+        : ['Bagaimana jika ada kendala?', 'Jelaskan fitur lainnya'],
+      actions
+    };
+  }
+
+  // Fallback logis ketika pertanyaan umum/di luar kata kunci persis
+  return {
+    reply:
+      `Pertanyaan Anda mengenai *"${rawMsg}"* sudah saya terima. Agar jawaban saya tepat dengan konteks VirtualClicker:\n\n` +
+      `${ctxSummary}\n\n` +
+      `Jika Anda bertanya tentang penggunaan website ini, coba sebutkan salah satu topik berikut:\n` +
+      `• **Presentasi & QR:** scan QR, remote HP, gyroscope, trackpad, zoom 1x–4x\n` +
+      `• **Slide & Alat:** anotasi pena/stabilo, export PNG/PDF, catatan pembicara, timer, live subtitle\n` +
+      `• **Berkas & Akun:** upload PDF/PPTX/DOCX/XLSX, ganti foto profil, lupa kata sandi OTP\n` +
+      `• **Kelas Kampus:** role Admin, Dosen (buat kelas/kuis/analitik), Mahasiswa (gabung kode/sertifikat)`,
+    suggestions: ['Jelaskan semua fitur website', 'Bagaimana cara scan QR?', 'Jelaskan halaman ini'],
+    actions: []
+  };
+}
+
+app.post('/api/ai/chat', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const session = token ? auth.verifySession(token) : null;
+
+    const { message, currentPage, currentMenu, role, history } = req.body || {};
+    const cleanMessage = String(message || '').trim();
+    if (!cleanMessage) {
+      return res.status(400).json({ success: false, message: 'Pesan pertanyaan wajib diisi.' });
+    }
+    if (cleanMessage.length > 1000) {
+      return res.status(400).json({ success: false, message: 'Pesan maksimal 1000 karakter.' });
+    }
+
+    const effectiveRole = (session && session.role) || role || 'guest';
+
+    // Opsional: jika server dikonfigurasi GEMINI_API_KEY, gunakan Gemini sambil menyertakan konteks halaman & fakta website
+    const geminiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
+    if (geminiKey && typeof fetch === 'function') {
+      try {
+        const ctxNote = getContextualPageSummary(currentPage, currentMenu);
+        const knowledgeText = AI_KNOWLEDGE_MODULES.map(m =>
+          `- ${m.title}: ${m.summary} Cara: ${m.howTo.join(' ')} Catatan: ${m.troubleshoot}`
+        ).join('\n');
+        const historyText = Array.isArray(history)
+          ? history.slice(-6).map(h => `${h.role === 'user' ? 'User' : 'Vee'}: ${h.text}`).join('\n')
+          : '';
+
+        const prompt =
+          `Kamu adalah "Vee", maskot asisten AI ramah, ringkas, dan logis di dalam aplikasi web VirtualClicker.\n` +
+          `Jawab dalam bahasa Indonesia yang jelas, logis, dan HANYA berdasarkan fitur nyata VirtualClicker di bawah ini (jangan mengarang fitur yang tidak ada).\n` +
+          `Konteks User Saat Ini: Halaman=${currentPage || '-'}, Menu=${currentMenu || '-'}, Role=${effectiveRole.toUpperCase()}.\n` +
+          `Ringkasan Konteks: ${ctxNote}\n\n` +
+          `Fakta Fitur VirtualClicker:\n${knowledgeText}\n\n` +
+          (historyText ? `Riwayat Chat:\n${historyText}\n\n` : '') +
+          `Pertanyaan User: ${cleanMessage}`;
+
+        const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 450 }
+          })
+        });
+        if (gRes.ok) {
+          const gJson = await gRes.json();
+          const candidateText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (candidateText && candidateText.trim()) {
+            const fallbackStruct = buildLogicalAiReply({
+              message: cleanMessage,
+              currentPage,
+              currentMenu,
+              role: effectiveRole,
+              history
+            });
+            return res.json({
+              success: true,
+              mode: 'llm',
+              reply: candidateText.trim(),
+              suggestions: fallbackStruct.suggestions,
+              actions: fallbackStruct.actions
+            });
+          }
+        }
+      } catch (llmErr) {
+        console.warn('[AI CHAT LLM FALLBACK]', llmErr.message);
+      }
+    }
+
+    const result = buildLogicalAiReply({
+      message: cleanMessage,
+      currentPage,
+      currentMenu,
+      role: effectiveRole,
+      history
+    });
+
+    return res.json({
+      success: true,
+      mode: 'contextual_engine',
+      ...result
+    });
+  } catch (err) {
+    console.error('[AI CHAT ERROR]', err);
+    return res.status(500).json({ success: false, message: 'Gagal memproses pertanyaan asisten AI.' });
+  }
 });
 
 // ==========================================

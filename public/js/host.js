@@ -2611,14 +2611,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  // 2. Deteksi perangkat smartphone untuk merekomendasikan opsi HP
+  // 2. Deteksi perangkat smartphone -> arahkan ke Mobile Portal (Login -> Menu Persegi Sesuai Role)
   const isMobileDevice = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
-  if (isMobileDevice) {
-    if (cardPickController) cardPickController.classList.add('highlight');
-    if (mobileRecBadge) {
-      mobileRecBadge.classList.add('rec');
-      mobileRecBadge.textContent = '⭐ Rekomendasi Untuk HP Ini';
-    }
+  if (isMobileDevice && roleParam !== 'host') {
+    window.location.href = 'mobile.html';
+    return;
   }
 
   function chooseRole(role) {
@@ -2626,7 +2623,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (modalRolePicker) modalRolePicker.classList.add('hidden');
       checkAuth();
     } else if (role === 'controller') {
-      window.location.href = 'controller.html';
+      window.location.href = 'mobile.html';
     }
   }
 

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>VirtualClicker - Mobile Portal</title>
+  <link rel="stylesheet" href="css/mobile.css">
+  <link rel="stylesheet" href="css/dialog.css">
+  <link rel="stylesheet" href="css/ai-assistant.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%2216%22%20height=%2216%22><circle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%234A5240%22/></svg>">
+</head>
+<body>
+  <!-- Ambient Animated Professional Background -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <canvas id="interactive-bg-canvas"></canvas>
+    <div class="ambient-grid"></div>
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+
+    <!-- Precision Architectural Orbital Rings & Flowing Contours -->
+    <svg class="ambient-geo-top" viewBox="0 0 420 420" fill="none">
+      <g class="geo-spin-slow">
+        <circle cx="210" cy="210" r="185" stroke="currentColor" stroke-width="0.9" stroke-dasharray="6 10" opacity="0.24"/>
+        <circle cx="210" cy="210" r="142" stroke="currentColor" stroke-width="0.8" opacity="0.16"/>
+        <circle cx="210" cy="25" r="3.5" fill="currentColor" opacity="0.35"/>
+        <circle cx="352" cy="210" r="2.5" fill="currentColor" opacity="0.3"/>
+      </g>
+      <g class="geo-spin-rev">
+        <circle cx="210" cy="210" r="102" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 8" opacity="0.28"/>
+        <path d="M210 88v18M210 314v18M88 210h18M314 210h18" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.25"/>
+      </g>
+    </svg>
+
+    <svg class="ambient-wave-layer" viewBox="0 0 480 320" preserveAspectRatio="none" fill="none">
+      <path class="wave-path wave-1" d="M-30 190 C 90 120, 210 260, 350 165 C 420 118, 465 140, 510 125" stroke="currentColor" stroke-width="1.1"/>
+      <path class="wave-path wave-2" d="M-30 225 C 110 160, 240 285, 380 195 C 440 155, 475 170, 510 155" stroke="currentColor" stroke-width="0.85"/>
+    </svg>
+
+    <svg class="ambient-geo-bottom" viewBox="0 0 320 320" fill="none">
+      <g class="geo-spin-rev">
+        <rect x="65" y="65" width="190" height="190" rx="44" stroke="currentColor" stroke-width="0.85" stroke-dasharray="5 9" opacity="0.2"/>
+        <circle cx="160" cy="160" r="128" stroke="currentColor" stroke-width="0.8" opacity="0.16"/>
+      </g>
+    </svg>
+
+    <!-- Subtle Floating Luminous Motes -->
+    <div class="ambient-particles">
+      <span class="mote m1"></span>
+      <span class="mote m2"></span>
+      <span class="mote m3"></span>
+      <span class="mote m4"></span>
+      <span class="mote m5"></span>
+      <span class="mote m6"></span>
+      <span class="mote m7"></span>
+    </div>
+  </div>
+
+  <div id="mobile-shell">
+
+    <!-- SCREEN 1: MOBILE LOGIN / REGISTER / FORGOT PASSWORD -->
+    <section id="mobile-auth-screen" class="screen">
+      <div class="auth-card">
+        <div class="auth-header">
+          <div class="auth-beacon-ring" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" fill="currentColor"/>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3m-3.5-6.5l-2.1 2.1m-8.8 8.8l-2.1 2.1m0-13l2.1 2.1m8.8 8.8l2.1 2.1"/>
+            </svg>
+          </div>
+          <div class="auth-eyebrow">PORTAL MOBILE VIRTUALCLICKER</div>
+          <div class="auth-logo">VirtualClicker</div>
+          <p class="auth-subtitle">Kendalikan presentasi, scan QR room, kelola tugas, dan akses portal kelas langsung dari smartphone Anda.</p>
+        </div>
+
+        <div class="auth-tabs" id="m-auth-tabs">
+          <button type="button" class="auth-tab active" id="m-tab-login">Masuk (Login)</button>
+          <button type="button" class="auth-tab" id="m-tab-register">Daftar Akun</button>
+        </div>
+
+        <div class="auth-alert error hidden" id="m-auth-error"></div>
+        <div class="auth-alert success hidden" id="m-auth-success"></div>
+
+        <form id="m-auth-form">
+          <div class="form-group">
+            <label for="m-auth-username">Username</label>
+            <input type="text" id="m-auth-username" class="m-input" placeholder="Masukkan username" required autocomplete="username">
+          </div>
+
+          <div class="form-group hidden" id="m-group-fullname">
+            <label for="m-auth-fullname">Nama Lengkap</label>
+            <input type="text" id="m-auth-fullname" class="m-input" placeholder="Masukkan nama lengkap" autocomplete="name">
+          </div>
+
+          <div class="form-group hidden" id="m-group-email">
+            <label for="m-auth-email">Alamat Email Aktif</label>
+            <input type="email" id="m-auth-email" class="m-input" placeholder="nama@email.com" autocomplete="email">
+          </div>
+
+          <div class="form-group">
+            <label for="m-auth-password">Kata Sandi</label>
+            <div class="input-pass-wrap">
+              <input type="password" id="m-auth-password" class="m-input" placeholder="Masukkan kata sandi" required autocomplete="current-password">
+              <button type="button" class="btn-pass-eye" id="m-toggle-pass-eye" title="Lihat/Sembunyikan Kata Sandi" aria-label="Toggle visibility password">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="m-row-forgot" class="forgot-link-row">
+            <a href="#" id="m-link-forgot">Lupa kata sandi?</a>
+          </div>
+
+          <div class="form-group hidden" id="m-group-access-code">
+            <label for="m-auth-access-code">Kode Akses Kelas (Dari Dosen / Admin)</label>
+            <input type="text" id="m-auth-access-code" class="m-input code-style" placeholder="Contoh: KELAS-32-DEMO">
+          </div>
+
+          <button type="submit" class="btn-primary-full" id="m-btn-auth-submit">Masuk ke Mobile Menu</button>
+        </form>
+
+        <!-- Lupa Kata Sandi -->
+        <div id="m-forgot-container" class="hidden">
+          <form id="m-forgot-step1">
+            <div class="form-group">
+              <label for="m-forgot-email">Email Akun Terdaftar</label>
+              <input type="email" id="m-forgot-email" class="m-input" placeholder="nama@email.com" required autocomplete="email">
+            </div>
+            <button type="submit" class="btn-primary-full" id="m-btn-forgot-step1">Kirim Kode Verifikasi ➔</button>
+            <div class="auth-link-center">
+              <a href="#" id="m-link-back-login-1">⬅ Kembali ke Masuk</a>
+            </div>
+          </form>
+
+          <form id="m-forgot-step2" class="hidden">
+            <div class="info-pill-box">
+              ✉️ Kode 6-digit dikirim ke: <strong id="m-forgot-target-email"></strong>
+            </div>
+            <div class="form-group">
+              <label for="m-forgot-code">Kode Verifikasi</label>
+              <input type="text" id="m-forgot-code" class="m-input code-style" placeholder="123456" maxlength="8" required>
+            </div>
+            <div class="form-group">
+              <label for="m-forgot-new-pass">Kata Sandi Baru</label>
+              <input type="password" id="m-forgot-new-pass" class="m-input" placeholder="Minimal 6 karakter" minlength="6" required>
+            </div>
+            <div class="form-group">
+              <label for="m-forgot-confirm-pass">Ulangi Kata Sandi Baru</label>
+              <input type="password" id="m-forgot-confirm-pass" class="m-input" placeholder="Ulangi kata sandi baru" minlength="6" required>
+            </div>
+            <button type="submit" class="btn-primary-full" id="m-btn-forgot-step2">Simpan Kata Sandi Baru ➔</button>
+            <div class="auth-link-center">
+              <a href="#" id="m-link-back-login-2">Batal &amp; Kembali</a>
+            </div>
+          </form>
+        </div>
+
+        <div class="auth-footer-links">
+          <a href="index.html?role=host">🖥️ Buka Mode Layar Presentasi (Host)</a>
+          <div class="credit">© 21/10/2026 - Siddiq Wijaya</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: MOBILE HOME MENU & SUB-VIEWS (AFTER LOGIN) -->
+    <section id="mobile-app-screen" class="screen hidden">
+
+      <!-- Sticky Glass Top Header -->
+      <header class="m-header">
+        <div class="m-header-left">
+          <button type="button" class="btn-icon-back hidden" id="m-btn-back-home" title="Kembali ke Menu Utama">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          </button>
+          <div class="m-brand">
+            <span class="m-brand-beacon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3.2" fill="currentColor"/>
+                <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+              </svg>
+            </span>
+            <span id="m-header-title">VirtualClicker</span>
+          </div>
+        </div>
+        <div class="m-header-right">
+          <span class="m-role-chip" id="m-header-role-chip">USER</span>
+          <button type="button" class="m-avatar-mini" id="m-btn-header-profile" title="Buka Profil">
+            <img id="m-header-avatar-img" class="hidden" alt="Foto Profil">
+            <span id="m-header-avatar-initials">U</span>
+            <span class="online-ping-dot" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="btn-logout-mini" id="m-btn-logout" title="Keluar dari akun">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Viewport -->
+      <main class="m-content">
+
+        <!-- VIEW A: HOME MENU DENGAN TOMBOL PERSEGI INTERAKTIF -->
+        <div id="view-home" class="m-view active">
+          <!-- Hero Account Banner Card -->
+          <div class="hero-profile-card" id="m-hero-profile-card" role="button" tabindex="0">
+            <div class="hero-bg-decor" aria-hidden="true">
+              <svg width="140" height="140" viewBox="0 0 140 140" fill="none">
+                <circle cx="105" cy="35" r="55" stroke="rgba(255,255,255,0.1)" stroke-width="1.5"/>
+                <circle cx="105" cy="35" r="35" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" stroke-dasharray="5 5"/>
+              </svg>
+            </div>
+            <div class="hero-top-row">
+              <div class="hero-avatar-wrap">
+                <img id="m-hero-avatar-img" class="hidden" alt="Foto Profil">
+                <span id="m-hero-avatar-initials">U</span>
+              </div>
+              <div class="hero-info">
+                <div class="hero-greeting" id="m-hero-greeting">Selamat Datang 👋</div>
+                <div class="hero-name" id="m-hero-fullname">Pengguna</div>
+                <div class="hero-sub">
+                  <span id="m-hero-username">@username</span>
+                  <span>•</span>
+                  <span id="m-hero-role-label">Mahasiswa</span>
+                </div>
+              </div>
+            </div>
+            <div class="hero-bottom-bar">
+              <div class="hero-email" id="m-hero-email">Belum ada email</div>
+              <span class="hero-cta-pill">Kelola Profil ➔</span>
+            </div>
+          </div>
+
+          <!-- Quick Live Status Chips -->
+          <div class="quick-stats-strip" id="m-quick-stats-strip">
+            <div class="qstat-pill">
+              <span class="qstat-dot live"></span>
+              <span>Sesi Aktif</span>
+            </div>
+            <div class="qstat-pill">
+              <span id="m-stat-files-count">0</span>
+              <span>Berkas Tersimpan</span>
+            </div>
+            <div class="qstat-pill" id="m-stat-role-pill">
+              <span id="m-stat-role-extra">Siap Presentasi</span>
+            </div>
+          </div>
+
+          <div class="section-heading">
+            <span>Menu Utama</span>
+            <span class="section-badge" id="m-menu-role-hint">Sesuai Akun</span>
+          </div>
+
+          <!-- Square Bento Menu Grid (Rendered dynamically by role + core menus) -->
+          <div class="square-menu-grid" id="square-menu-grid"></div>
+        </div>
+
+        <!-- VIEW B: MENU PROFIL PENGGUNA -->
+        <div id="view-profile" class="m-view hidden">
+          <div class="card-block profile-avatar-editor">
+            <div class="profile-avatar-large" id="p-avatar-frame">
+              <img id="p-avatar-img" class="hidden" alt="Foto Profil">
+              <span id="p-avatar-initials">U</span>
+              <span class="avatar-cam-badge" aria-hidden="true">📷</span>
+            </div>
+            <div class="profile-avatar-actions">
+              <input type="file" id="p-avatar-input" accept="image/*" class="hidden">
+              <button type="button" class="btn-olive" id="p-btn-change-avatar">📷 Ganti Foto Profil</button>
+              <button type="button" class="btn-soft-danger hidden" id="p-btn-remove-avatar">Hapus Foto</button>
+              <small class="hint-text">Format JPG/PNG/WEBP • otomatis dipotong rapi</small>
+            </div>
+          </div>
+
+          <div class="card-block">
+            <div class="card-block-title">ℹ️ Informasi Akun</div>
+            <div class="info-list">
+              <div class="info-row">
+                <span class="info-label">Username</span>
+                <strong class="info-val mono" id="p-info-username">-</strong>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Role Akun</span>
+                <span class="m-role-chip" id="p-info-role">-</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Kode Kelas</span>
+                <strong class="info-val mono" id="p-info-classcode">-</strong>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Akun Dibuat</span>
+                <strong class="info-val" id="p-info-created">-</strong>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Terakhir Masuk</span>
+                <strong class="info-val" id="p-info-lastlogin">-</strong>
+              </div>
+            </div>
+          </div>
+
+          <form class="card-block" id="p-form-profile">
+            <div class="card-block-title">✉️ Data Diri &amp; Email</div>
+            <div class="form-group">
+              <label for="p-input-fullname">Nama Lengkap</label>
+              <input type="text" id="p-input-fullname" class="m-input" required minlength="2">
+            </div>
+            <div class="form-group">
+              <label for="p-input-email">Alamat Email</label>
+              <input type="email" id="p-input-email" class="m-input" placeholder="nama@email.com">
+            </div>
+            <div class="form-group">
+              <label for="p-input-nim">NIM / NIDN</label>
+              <input type="text" id="p-input-nim" class="m-input" placeholder="Opsional">
+            </div>
+            <button type="submit" class="btn-primary-full" id="p-btn-save-profile">💾 Simpan Profil &amp; Email</button>
+          </form>
+
+          <form class="card-block" id="p-form-password">
+            <div class="card-block-title">🔐 Ubah Kata Sandi</div>
+            <div class="form-group">
+              <label for="p-input-curr-pass">Kata Sandi Saat Ini</label>
+              <input type="password" id="p-input-curr-pass" class="m-input" required autocomplete="current-password" placeholder="Masukkan kata sandi lama">
+            </div>
+            <div class="form-group">
+              <label for="p-input-new-pass">Kata Sandi Baru</label>
+              <input type="password" id="p-input-new-pass" class="m-input" required minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter">
+            </div>
+            <div class="form-group">
+              <label for="p-input-confirm-pass">Konfirmasi Kata Sandi Baru</label>
+              <input type="password" id="p-input-confirm-pass" class="m-input" required minlength="6" autocomplete="new-password" placeholder="Ulangi kata sandi baru">
+            </div>
+            <button type="submit" class="btn-primary-full" id="p-btn-save-password">🔑 Perbarui Kata Sandi</button>
+          </form>
+        </div>
+
+        <!-- VIEW C: MENU UPLOAD BERKAS TUGAS -->
+        <div id="view-files" class="m-view hidden">
+          <div class="card-block upload-drop-card">
+            <input type="file" id="f-file-input" accept=".pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls" class="hidden">
+            <div class="upload-float-icon" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <h3>Unggah Berkas Tugas / Materi</h3>
+            <div class="format-chips-row">
+              <span class="fmt-chip">PDF</span>
+              <span class="fmt-chip">PPTX</span>
+              <span class="fmt-chip">DOCX</span>
+              <span class="fmt-chip">XLSX</span>
+            </div>
+            <p>Maksimal 60MB. Disimpan aman 3 hari di penyimpanan website &amp; siap dibuka langsung dari remote HP.</p>
+            <button type="button" class="btn-primary-full" id="f-btn-pick-file">➕ Pilih Berkas dari HP</button>
+            <div id="f-upload-status" class="status-note hidden"></div>
+          </div>
+
+          <div class="card-block">
+            <div class="card-header-flex">
+              <div class="card-block-title" style="margin-bottom:0;">📁 Berkas Tersimpan Saya</div>
+              <button type="button" class="btn-chip" id="f-btn-refresh">🔄 Segarkan</button>
+            </div>
+            <div id="f-files-list" class="files-list"></div>
+          </div>
+        </div>
+
+        <!-- VIEW D: MENU MULAI PRESENTASI (SCAN QR ROOM) -->
+        <div id="view-scan" class="m-view hidden">
+          <div class="card-block">
+            <div class="card-header-flex">
+              <div class="card-block-title" style="margin-bottom:0;">📷 Scan QR Layar Presentasi</div>
+              <button type="button" class="btn-chip" id="s-btn-toggle-cam">Mulai Kamera</button>
+            </div>
+            <p class="hint-text" style="margin-bottom:0.75rem;">Arahkan kamera HP ke QR Code di layar proyektor laptop untuk langsung masuk ke room remote presentasi.</p>
+
+            <div class="qr-scanner-box" id="qr-scanner-box">
+              <video id="qr-video" playsinline autoplay muted></video>
+              <canvas id="qr-decode-canvas" class="hidden"></canvas>
+              <div class="qr-reticle">
+                <span class="qr-laser-sweep"></span>
+              </div>
+              <div class="qr-cam-overlay" id="qr-cam-overlay">Kamera belum aktif. Ketuk "Mulai Kamera".</div>
+            </div>
+
+            <div id="s-scan-status" class="status-note hidden"></div>
+
+            <div class="scan-alt-actions">
+              <input type="file" id="s-qr-image-input" accept="image/*" class="hidden">
+              <button type="button" class="btn-outline" id="s-btn-pick-qr-img">🖼️ Scan dari Foto / Galeri</button>
+            </div>
+          </div>
+
+          <form class="card-block" id="s-form-manual-room">
+            <div class="card-block-title">⌨️ Atau Masukkan Kode Room Manual</div>
+            <div class="form-group">
+              <label for="s-input-room-code">Kode Room Presentasi (di Layar Laptop)</label>
+              <input type="text" id="s-input-room-code" class="m-input code-style" placeholder="ABCD" maxlength="8" required autocomplete="off" autocapitalize="characters">
+            </div>
+            <button type="submit" class="btn-primary-full">🚀 Masuk ke Room Presentasi</button>
+          </form>
+        </div>
+
+        <!-- VIEW E: MENU KHUSUS ROLE (ADMIN / DOSEN / MAHASISWA) -->
+        <div id="view-role-hub" class="m-view hidden">
+          <div id="role-hub-container"></div>
+        </div>
+
+      </main>
+
+      <!-- Floating Bottom Quick Navigation Dock -->
+      <nav class="m-bottom-dock" aria-label="Navigasi Cepat Mobile">
+        <button type="button" class="dock-btn active" data-dock-view="home">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Beranda</span>
+        </button>
+        <button type="button" class="dock-btn" data-dock-view="files">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Berkas</span>
+        </button>
+        <button type="button" class="dock-btn dock-btn-qr" data-dock-view="scan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><path d="M13 13h4v4h-4z"/></svg>
+          <span>Scan QR</span>
+        </button>
+        <button type="button" class="dock-btn" data-dock-view="profile">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Profil</span>
+        </button>
+      </nav>
+    </section>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="js/dialog.js"></script>
+  <script src="js/ai-assistant.js"></script>
+  <script src="js/mobile.js"></script>
+</body>
+</html>

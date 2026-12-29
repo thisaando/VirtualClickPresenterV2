@@ -217,7 +217,10 @@ async function loginUser(username, password) {
       email: user.email || null,
       nimOrNidn: user.nimOrNidn || null,
       role: userRole,
-      classCode: user.classCode || null
+      classCode: user.classCode || null,
+      avatarUrl: user.avatarUrl || null,
+      createdAt: user.createdAt || null,
+      lastLogin: user.lastLogin || null
     }
   };
 }
@@ -514,6 +517,122 @@ async function loadAccessCodes() {
   return map;
 }
 
+// ==========================================
+// SELF-SERVICE PROFILE, AVATAR & PASSWORD (MOBILE/WEB)
+// ==========================================
+
+async function updateSelfProfile(identifier, updates = {}) {
+  const existing = (await db.getUserById(identifier)) || (await db.getUser(identifier));
+  if (!existing) {
+    return { success: false, message: 'Akun pengguna tidak ditemukan.' };
+  }
+
+  const cleanUpdates = {};
+  if (typeof updates.fullName === 'string') {
+    const cleanName = updates.fullName.trim();
+    if (cleanName.length < 2) {
+      return { success: false, message: 'Nama lengkap minimal 2 karakter.' };
+    }
+    cleanUpdates.fullName = cleanName.slice(0, 80);
+  }
+
+  if (typeof updates.email === 'string') {
+    const cleanEmail = updates.email.trim().toLowerCase();
+    if (cleanEmail) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(cleanEmail)) {
+        return { success: false, message: 'Format email tidak valid!' };
+      }
+      const ownerByEmail = await db.getUserByEmail(cleanEmail);
+      if (ownerByEmail && ownerByEmail.usernameKey !== existing.usernameKey) {
+        return { success: false, message: 'Alamat email sudah digunakan oleh akun lain!' };
+      }
+    }
+    cleanUpdates.email = cleanEmail;
+  }
+
+  if (typeof updates.nimOrNidn === 'string') {
+    cleanUpdates.nimOrNidn = updates.nimOrNidn.trim().slice(0, 40);
+  }
+
+  if (updates.avatarUrl !== undefined) {
+    if (updates.avatarUrl === null || updates.avatarUrl === '') {
+      cleanUpdates.avatarUrl = null;
+    } else if (typeof updates.avatarUrl === 'string') {
+      const val = updates.avatarUrl.trim();
+      const isValidDataImage = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(val);
+      if (!isValidDataImage) {
+        return { success: false, message: 'Format foto profil harus berupa gambar PNG, JPG, WEBP, atau GIF.' };
+      }
+      if (val.length > 650000) {
+        return { success: false, message: 'Ukuran foto profil terlalu besar setelah kompresi. Pilih foto lain yang lebih kecil.' };
+      }
+      cleanUpdates.avatarUrl = val;
+    }
+  }
+
+  const updated = await db.updateUserAccount(existing.usernameKey, cleanUpdates);
+  if (!updated) {
+    return { success: false, message: 'Gagal menyimpan pembaruan profil.' };
+  }
+
+  await db.recordActivityLog({
+    username: existing.username,
+    classCode: existing.classCode || null,
+    event: 'profile_updated',
+    details: `${existing.username} memperbarui profil akun${cleanUpdates.avatarUrl !== undefined ? ' & foto profil' : ''}`
+  });
+
+  return {
+    success: true,
+    message: 'Profil akun berhasil diperbarui!',
+    user: {
+      id: updated.id || updated.usernameKey,
+      username: updated.username,
+      fullName: updated.fullName || updated.username,
+      email: updated.email || null,
+      nimOrNidn: updated.nimOrNidn || null,
+      role: updated.usernameKey === 'admin' ? 'admin' : db.normalizeRole(updated.role),
+      classCode: updated.classCode || null,
+      avatarUrl: updated.avatarUrl || null,
+      createdAt: updated.createdAt || null,
+      lastLogin: updated.lastLogin || null
+    }
+  };
+}
+
+async function changeOwnPassword(identifier, currentPassword, newPassword) {
+  const existing = (await db.getUserById(identifier)) || (await db.getUser(identifier));
+  if (!existing) {
+    return { success: false, message: 'Akun pengguna tidak ditemukan.' };
+  }
+  if (!currentPassword) {
+    return { success: false, message: 'Masukkan kata sandi saat ini terlebih dahulu!' };
+  }
+  if (!newPassword || String(newPassword).length < 6) {
+    return { success: false, message: 'Kata sandi baru minimal 6 karakter!' };
+  }
+
+  const isMatch = await db.verifyUserPassword(currentPassword, existing);
+  if (!isMatch) {
+    return { success: false, message: 'Kata sandi saat ini tidak cocok!' };
+  }
+
+  const updated = await db.updateUserPassword(existing.usernameKey, String(newPassword));
+  if (!updated) {
+    return { success: false, message: 'Gagal memperbarui kata sandi.' };
+  }
+
+  await db.recordActivityLog({
+    username: existing.username,
+    classCode: existing.classCode || null,
+    event: 'password_changed',
+    details: `${existing.username} mengubah kata sandi akun`
+  });
+
+  return { success: true, message: 'Kata sandi berhasil diubah!' };
+}
+
 module.exports = {
   JWT_SECRET,
   initDatabase: db.initDatabase,
@@ -533,6 +652,8 @@ module.exports = {
   adminUpdateUser,
   editUserPassword,
   deleteUser,
+  updateSelfProfile,
+  changeOwnPassword,
   getAllUsersDetailed,
   getUserById: db.getUserById,
   getUser: db.getUser,
